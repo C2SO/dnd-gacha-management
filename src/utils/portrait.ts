@@ -1,10 +1,15 @@
 import type { Unit } from '../types'
 import { PORTRAIT_FOCUS, type Focus } from '../data/portraitFocus'
 
-export type PortraitSize = 'sm' | 'lg'
+/** `sm` and `lg` are for crops; `figure` is for art shown whole. */
+export type PortraitSize = 'sm' | 'lg' | 'figure'
 
-/** Azur Lane's host only serves whitelisted thumbnail widths; these two work on both hosts. */
-const WIDTHS: Record<PortraitSize, number> = { sm: 400, lg: 800 }
+/** Azur Lane's host only serves whitelisted thumbnail widths, and these are all on its list. */
+const WIDTHS: Record<PortraitSize, number> = { sm: 400, lg: 800, figure: 800 }
+/** Azur Lane art is mostly ship, so finding the person in it takes a deeper crop and more pixels. */
+const SHIP_WIDTHS: Record<PortraitSize, number> = { sm: 600, lg: 1200, figure: 800 }
+
+const SHIP_ART = /^(https:\/\/azurlane\.netojuu\.com\/images\/)(\w\/\w\w\/)([^/?]+)$/
 
 /** Pasted links sometimes end in a stray slash, which hosts forgive and file names do not. */
 const withoutTail = (url: string) => url.replace(/\/+$/, '')
@@ -15,15 +20,23 @@ const withoutTail = (url: string) => url.replace(/\/+$/, '')
  */
 export function portraitUrl(address: string, size: PortraitSize): string {
   const url = withoutTail(address)
-  const width = WIDTHS[size]
 
   if (/^https:\/\/static\.wikia\.nocookie\.net\/[^?]+\.(png|webp|jpe?g)$/i.test(url)) {
-    return `${url}/revision/latest/scale-to-width-down/${width}`
+    return `${url}/revision/latest/scale-to-width-down/${WIDTHS[size]}`
   }
-  const wiki = /^(https:\/\/azurlane\.netojuu\.com\/images\/)(\w\/\w\w\/)([^/?]+)$/.exec(url)
-  if (wiki) return `${wiki[1]}thumb/${wiki[2]}${wiki[3]}/${width}px-${wiki[3]}`
+  const ship = SHIP_ART.exec(url)
+  if (ship) return `${ship[1]}thumb/${ship[2]}${ship[3]}/${SHIP_WIDTHS[size]}px-${ship[3]}`
 
   return url
+}
+
+/**
+ * The widest a crop may blow its picture up, as a CSS length against the frame. A tiny face in a
+ * huge scene would otherwise need more pixels than the thumbnail has.
+ */
+export function widestCrop(address: string, size: PortraitSize): string {
+  if (SHIP_ART.test(withoutTail(address))) return size === 'sm' ? `max(485%, ${SHIP_WIDTHS.sm}px)` : '500%'
+  return size === 'sm' ? '300%' : '420%'
 }
 
 export function focusFor(unit: Unit): Focus | null {

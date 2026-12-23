@@ -65,7 +65,7 @@ function toggleLost() {
   <OverlayShell :label="unit.name" :z="80" @close="close">
     <div class="modal" :data-rarity="unit.rarity">
       <figure class="art">
-        <Portrait :unit="unit" size="lg" look="scan" :zoom="0.36" :level="30" :alt="`${unit.name} portrait`" eager />
+        <Portrait :unit="unit" size="lg" look="scan" :zoom="0.36" :level="30" :slack="30" :alt="`${unit.name} portrait`" eager />
         <Horseshoe v-if="isUma(unit)" class="shoe" :unit="unit" />
       </figure>
 

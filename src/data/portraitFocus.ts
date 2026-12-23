@@ -1,12 +1,16 @@
 /**
  * Where each portrait's face is, so crops, reticles and reveal seams can lock onto it: centre x,
  * centre y and head size, all in percent of the image (head size relative to its width). Measured
- * by hand from the source art.
+ * by hand from the source art. A head that is small beside its body, or a body that is part of the
+ * point, is marked a little larger than life so the crop backs off and shows more of it.
+ *
+ * `cut` names a side the source art was sliced off at. That side goes flush against the frame, where
+ * a straight edge looks like the frame's own.
  *
  * Keyed by file name rather than asset ID, so pointing an asset at new art in the CSV falls back to
  * a plain top-aligned crop instead of applying the old picture's coordinates.
  */
-export type Focus = readonly [x: number, y: number, head: number]
+export type Focus = readonly [x: number, y: number, head: number, cut?: 'right']
 
 export const PORTRAIT_FOCUS: Readonly<Record<string, Focus>> = {
   "RawiyahProfile.png": [57, 19, 16],
@@ -46,11 +50,11 @@ export const PORTRAIT_FOCUS: Readonly<Record<string, Focus>> = {
   "Mihono_Bourbon_(Race).png": [49.5, 17.6, 16],
   "Oguri_Cap_(Race).png": [49.6, 17.1, 17],
   "Mulan.png": [57.6, 13.6, 14],
-  "Ezizh.png": [54.7, 24.4, 20],
+  "Ezizh.png": [28, 33, 28],
   "Edwin.png": [54.3, 6.1, 13],
   "Maetria.png": [61.7, 23, 16],
   "Nevanthi.png": [52.6, 17.9, 15],
-  "Canisa&R.png": [78, 30, 35],
+  "Canisa&R.png": [86, 30, 33, 'right'],
   "Alvida-.png": [61, 20.5, 16],
   "Scarlet.png": [41.3, 25, 15],
   "Silas.png": [50.3, 21.5, 16],
@@ -63,24 +67,24 @@ export const PORTRAIT_FOCUS: Readonly<Record<string, Focus>> = {
   "Trishea.png": [56, 9.2, 14],
   "Rem_Full_art.png": [42, 27.6, 24],
   "Lan.png": [46.8, 26, 17],
-  "Portsmouth_Adventure.png": [48, 31, 12],
-  "Royal_James.png": [49, 40, 9],
-  "Ganj-i-Sawai.png": [46, 73, 20],
-  "São_Martinho.png": [49, 43, 12],
-  "Queen_Anne's_Revenge.png": [52, 41, 10],
-  "Pearl.png": [54.5, 45.2, 10],
-  "Adventure.png": [45.6, 39.4, 10],
-  "Whydah.png": [34.4, 45.4, 13],
-  "Adventure_Galley.png": [52.4, 35, 11],
-  "Golden_Hind.png": [47, 35.5, 13],
-  "Lyme.png": [49.7, 34, 11],
-  "Fancy.png": [53, 55.3, 11],
-  "Dolphin.png": [49.7, 44.5, 10],
-  "Amity.png": [64, 41, 12],
-  "Mary_Celeste.png": [46.2, 32, 8],
-  "Royal_Fortune.png": [47, 38.7, 10],
-  "Bismarck_Zwei.png": [61, 36.5, 12],
-  "Lion.png": [51, 42, 12],
+  "Portsmouth_Adventure.png": [47.8, 31.5, 10],
+  "Royal_James.png": [48.9, 40.3, 8],
+  "Ganj-i-Sawai.png": [44.5, 71.5, 11],
+  "São_Martinho.png": [48.9, 41, 7.5],
+  "Queen_Anne's_Revenge.png": [51.7, 41, 9],
+  "Pearl.png": [54, 43, 9],
+  "Adventure.png": [46.3, 40.3, 8.5],
+  "Whydah.png": [35, 43.2, 11],
+  "Adventure_Galley.png": [51, 34.4, 9],
+  "Golden_Hind.png": [48.1, 39.3, 8.5],
+  "Lyme.png": [50, 31.2, 7.5],
+  "Fancy.png": [52.6, 52.3, 10],
+  "Dolphin.png": [50, 46, 9.5],
+  "Amity.png": [63.5, 43.4, 9.5],
+  "Mary_Celeste.png": [46.7, 28.6, 7.5],
+  "Royal_Fortune.png": [47.6, 37, 9],
+  "Bismarck_Zwei.png": [61, 32, 7],
+  "Lion.png": [51.3, 51, 7.5],
   "S094_Costume1.webp": [28.6, 22, 30],
   "S059_Costume1.webp": [45, 23.3, 25],
   "S153_Stage4.webp": [28.3, 22, 22],

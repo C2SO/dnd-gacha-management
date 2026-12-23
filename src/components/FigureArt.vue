@@ -27,7 +27,7 @@ watch(
 
 const src = computed(() => {
   if (!props.unit.imageUrl || failed.value) return ''
-  return original.value ? props.unit.imageUrl : portraitUrl(props.unit.imageUrl, 'lg')
+  return original.value ? props.unit.imageUrl : portraitUrl(props.unit.imageUrl, 'figure')
 })
 const layers = computed(() => (props.look === 'scan' ? ['blueprint', 'color'] : [props.look]))
 
