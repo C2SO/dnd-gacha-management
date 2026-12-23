@@ -25,7 +25,8 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
   everyone**. The dice roll and are saved first; then comes the build-up, face-down cards to flip,
   and a splash for each 5★. *Skip* and *Reveal all* are always there. Banner 2 stays locked until
   round 3 and banner 3 until round 5. The grid under the banner's name has a light for every asset
-  on it, and the lit one is whoever is on stage. Point at any light, or tap it, to call that asset up.
+  on it, colored by rarity, and it goes out once that asset is drawn. The one with the glowing border
+  is whoever is on stage. Point at any light, or tap it, to call that asset up.
 - **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Claimed
   ones are in color. The rest are silhouettes and question marks until somebody draws them.
 - **Ledger**: each contender's team as cards, everyone's losses, or the full draw log in order.
@@ -52,9 +53,8 @@ Each banner's button shows up to three characters already drawn from it, in colo
 has earned it. Stats, sponsor, role and full art still wait for the draw. The setting is saved in
 the session file, so players who open your export see what your screen shows.
 
-The lights on the Summon screen follow the same rule. Since each one stands for a particular asset,
-they are all blue and in no telling order until names and rarities are showing. After that they are
-sorted and colored by rarity.
+The lights on the Summon screen are the one exception. They are colored by rarity, so calling up a
+silhouette there shows how rare it is, though not who it is.
 
 This hides things on screen, not from anyone determined: the roster is in this repo and in every
 save file.
