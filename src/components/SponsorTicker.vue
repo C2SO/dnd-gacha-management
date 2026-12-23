@@ -1,72 +1,60 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { SPONSOR_SLOGANS } from '../data/defaults'
+import { isLateNight, LATE_NIGHT_SLOGANS, SPONSOR_SLOGANS } from '../data/defaults'
 
-/** Rotating sponsor spot. Pure flavor — the arena is paid for somehow. */
+/** Rotating sponsor spot. Pure flavor: the Thunderdome is paid for somehow. */
+const HOLD_MS = 9000
+const slots = () => (isLateNight() ? LATE_NIGHT_SLOGANS : SPONSOR_SLOGANS)
 const index = ref(Math.floor(Math.random() * SPONSOR_SLOGANS.length))
-const visible = ref(true)
+const line = ref(slots()[index.value % slots().length])
 let timer: ReturnType<typeof setInterval> | undefined
-let fade: ReturnType<typeof setTimeout> | undefined
-
-const reducedMotion =
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-
-function advance() {
-  visible.value = false
-  fade = setTimeout(
-    () => {
-      index.value = (index.value + 1) % SPONSOR_SLOGANS.length
-      visible.value = true
-    },
-    reducedMotion ? 0 : 320,
-  )
-}
 
 onMounted(() => {
-  timer = setInterval(advance, 9000)
+  timer = setInterval(() => {
+    index.value++
+    line.value = slots()[index.value % slots().length]
+  }, HOLD_MS)
 })
-
-onBeforeUnmount(() => {
-  clearInterval(timer)
-  clearTimeout(fade)
-})
+onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
   <div class="ticker" role="complementary" aria-label="Sponsor message">
-    <span class="tag">Sponsor</span>
-    <span class="slogan" :class="{ out: !visible }">{{ SPONSOR_SLOGANS[index] }}</span>
+    <b>Sponsored</b>
+    <Transition name="swap" mode="out-in"><span :key="line">{{ line }}</span></Transition>
   </div>
 </template>
 
 <style scoped>
 .ticker {
   display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: 1.6rem;
-}
-
-.tag {
-  font-family: var(--mono);
-  font-size: 0.55rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--bg);
-  background: var(--magenta);
-  padding: 0.15rem 0.4rem;
-  flex: none;
-}
-
-.slogan {
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
+  align-items: baseline;
+  gap: 0.75rem;
   color: var(--text-dim);
-  transition: opacity 0.3s;
 }
 
-.slogan.out {
+b {
+  flex: none;
+  padding: 0.05rem 0.5rem;
+  font-weight: 700;
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.swap-enter-active,
+.swap-leave-active {
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+}
+
+.swap-enter-from {
   opacity: 0;
+  transform: translateY(8px);
+}
+
+.swap-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 </style>

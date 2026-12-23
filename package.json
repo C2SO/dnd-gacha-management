@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Front-end only manager for a cyberpunk D&D one-shot: class draft, gacha summons, codex and ledger.",
+  "description": "Front-end only show for a cyberpunk D&D one-shot: class draft, even-odds summons, codex and ledger.",
   "engines": {
     "node": ">=22.18"
   },
@@ -19,9 +19,9 @@
     "vue": "^3.5.13"
   },
   "devDependencies": {
+    "@fontsource-variable/tektur": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/orbitron": "^5.3.0",
-    "@fontsource/rajdhani": "^5.3.0",
     "@types/papaparse": "^5.5.2",
     "@vitejs/plugin-vue": "^5.2.1",
     "papaparse": "^5.4.1",

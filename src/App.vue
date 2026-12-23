@@ -1,210 +1,322 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import SaveChip from './components/SaveChip.vue'
-import SponsorTicker from './components/SponsorTicker.vue'
-import DraftView from './components/DraftView.vue'
-import SummonView from './components/SummonView.vue'
+import { computed, watch } from 'vue'
+import { MOODS } from './arena/moods'
+import { setRestingMood } from './arena/useArena'
+import { muted, sfx, toggleMuted } from './audio/sfx'
+import AnnouncerBubble from './components/AnnouncerBubble.vue'
+import ArenaCanvas from './components/ArenaCanvas.vue'
+import BlueprintFilters from './components/BlueprintFilters.vue'
 import CodexView from './components/CodexView.vue'
+import DraftView from './components/DraftView.vue'
+import FileDrop from './components/FileDrop.vue'
 import LedgerView from './components/LedgerView.vue'
+import SaveChip from './components/SaveChip.vue'
 import SessionView from './components/SessionView.vue'
+import SponsorTicker from './components/SponsorTicker.vue'
+import SummonView from './components/SummonView.vue'
+import { useNav, type TabId } from './composables/useNav'
 import { useSession } from './composables/useSession'
-
-type TabId = 'draft' | 'summon' | 'codex' | 'ledger' | 'session'
+import { isLateNight } from './data/defaults'
+import EggHost from './eggs/EggHost.vue'
 
 const session = useSession()
-const tab = ref<TabId>('draft')
+const { tab, go } = useNav()
 
-const tabs: { id: TabId; label: string }[] = [
-  { id: 'draft', label: 'Draft' },
-  { id: 'summon', label: 'Summon' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'ledger', label: 'Ledger' },
-  { id: 'session', label: 'Session' },
+const tabs: { id: TabId; label: string; icon: string }[] = [
+  { id: 'draft', label: 'Draft', icon: 'M5 4h9v14H5zM10 7l8 2-3 12-8-2' },
+  { id: 'summon', label: 'Summon', icon: 'M12 2l9 5v10l-9 5-9-5V7zM12 2 7 14h10zM7 14l5 8 5-8' },
+  { id: 'codex', label: 'Codex', icon: 'M4 4h6v7H4zM14 4h6v7h-6zM4 14h6v7H4zM14 14h6v7h-6z' },
+  { id: 'ledger', label: 'Ledger', icon: 'M5 3h14v18H5zM8 8h8M8 12h8M8 16h5' },
+  { id: 'session', label: 'Session', icon: 'M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7' },
 ]
-
-const views = {
-  draft: DraftView,
-  summon: SummonView,
-  codex: CodexView,
-  ledger: LedgerView,
-  session: SessionView,
-}
+const views = { draft: DraftView, summon: SummonView, codex: CodexView, ledger: LedgerView, session: SessionView }
 
 const drawCount = computed(() => session.state.draws.length)
-const unitCount = computed(() => session.state.catalog.filter((u) => !u.retired).length)
+
+function visit(id: TabId) {
+  if (id === tab.value) return
+  sfx.tap()
+  go(id)
+}
+
+watch(tab, (id) => setRestingMood(id === 'summon' ? MOODS.stage : MOODS.page), { immediate: true })
 </script>
 
 <template>
-  <div class="shell">
-    <header class="masthead">
-      <div class="brand">
-        <div class="wordmark">
-          EVEN<span>ODDS</span>
-        </div>
-        <div class="tagline label">
-          Thunderdome · sponsor draw terminal · {{ unitCount }} assets indexed
-        </div>
-      </div>
+  <ArenaCanvas />
+  <BlueprintFilters />
 
-      <SaveChip />
+  <header class="top">
+    <p class="logo">EVEN<i>//</i>ODDS</p>
+    <p class="live"><b>LIVE</b><span>{{ isLateNight() ? 'The Thunderdome after dark' : 'The Thunderdome, season 41' }}</span></p>
 
-      <nav role="tablist" aria-label="Sections">
-        <button
-          v-for="item in tabs"
-          :key="item.id"
-          role="tab"
-          type="button"
-          :aria-selected="tab === item.id"
-          :class="{ active: tab === item.id }"
-          @click="tab = item.id"
-        >
-          {{ item.label }}
-          <span v-if="item.id === 'ledger' && drawCount" class="count">{{ drawCount }}</span>
-        </button>
-      </nav>
-    </header>
+    <nav aria-label="Sections">
+      <button v-for="item in tabs" :key="item.id" type="button" :aria-current="tab === item.id ? 'page' : undefined" @click="visit(item.id)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="item.icon" /></svg>
+        <span>{{ item.label }}</span>
+        <b v-if="item.id === 'ledger' && drawCount" class="num">{{ drawCount }}</b>
+      </button>
+    </nav>
 
-    <main>
-      <component :is="views[tab]" />
-    </main>
+    <button class="sound" type="button" :aria-pressed="!muted" :aria-label="muted ? 'Turn sound on' : 'Turn sound off'" @click="toggleMuted">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9z" />
+        <path v-if="muted" d="M17 9l5 6M22 9l-5 6" />
+        <path v-else d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />
+      </svg>
+    </button>
+  </header>
 
-    <footer>
-      <SponsorTicker />
-      <span class="label fineprint">
-        Front-end only · nothing leaves this browser · export to keep a copy
-      </span>
-    </footer>
-  </div>
+  <main :class="`on-${tab}`">
+    <Transition name="cut" mode="out-in"><component :is="views[tab]" :key="tab" /></Transition>
+  </main>
+
+  <footer v-if="tab !== 'summon'">
+    <SponsorTicker />
+    <SaveChip />
+  </footer>
+
+  <AnnouncerBubble :style="{ '--booth': tab === 'summon' ? 'var(--booth-summon)' : 'var(--booth-page)' }" />
+  <FileDrop />
+  <EggHost />
 </template>
 
 <style scoped>
-.shell {
-  position: relative;
-  z-index: 1;
-  max-width: var(--shell-max);
-  margin: 0 auto;
-  padding: 0 var(--sp-4);
-}
-
-.masthead {
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-  padding: var(--sp-5) 0 var(--sp-3);
-  border-bottom: 1px solid var(--line);
-  position: relative;
+  align-items: center;
+  gap: var(--sp-5);
+  height: var(--head-h);
+  padding: 0 var(--gutter);
+  transition: opacity 0.25s;
 }
 
-/* Animated hairline: the one always-on motion cue that the terminal is live. */
-.masthead::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--cyan), var(--magenta), transparent);
-  background-size: 200% 100%;
-  animation: sweep 7s linear infinite;
-  opacity: 0.65;
+main {
+  min-height: calc(100dvh - var(--head-h) - 5rem);
 }
 
-@keyframes sweep {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
+/* Scrolling pages run under the header, so it needs something to stand on there. */
+.top:has(+ main:not(.on-summon)) {
+  background: linear-gradient(var(--void) 60%, transparent);
 }
 
-.wordmark {
+.logo {
   font-family: var(--display);
-  font-size: 1.4rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--text);
-  line-height: 1;
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  font-weight: 900;
+  white-space: nowrap;
 }
 
-.wordmark span {
+.logo i {
+  margin: 0 0.06em;
+  font-style: normal;
   color: var(--cyan);
-  text-shadow: 0 0 22px rgba(0, 229, 255, 0.55);
 }
 
-.tagline {
-  margin-top: 0.55rem;
+.live {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.live b {
+  padding: 0.1rem 0.5rem;
+  font-weight: 700;
+  color: var(--white);
+  background: var(--red);
+  animation: tally 2.4s steps(1) infinite;
+}
+
+@keyframes tally {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0.45;
+  }
 }
 
 nav {
   display: flex;
-  gap: 2px;
-  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 nav button {
-  font-family: var(--mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.75rem;
+  padding: 0 1.15rem;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-weight: 700;
   color: var(--text-dim);
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 0.6rem 0.9rem;
-  cursor: pointer;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   transition:
     color 0.15s,
-    border-color 0.15s;
+    background 0.15s;
 }
 
 nav button:hover {
   color: var(--text);
+  background: color-mix(in srgb, var(--blue) 26%, transparent);
 }
 
-nav button.active {
-  color: var(--cyan);
-  border-bottom-color: var(--cyan);
+nav [aria-current] {
+  color: var(--void) !important;
+  background: var(--cyan) !important;
 }
 
-.count {
-  font-size: 0.6rem;
-  color: var(--bg);
-  background: var(--cyan);
-  padding: 0.05rem 0.3rem;
-  margin-left: 0.35rem;
+nav b {
+  font-size: 0.95rem;
+  color: var(--yellow);
 }
 
-main {
-  padding: var(--sp-6) 0 var(--sp-6);
-  min-height: 60vh;
+nav [aria-current] b {
+  color: var(--void);
 }
 
-footer {
-  border-top: 1px solid var(--line);
-  padding: var(--sp-4) 0 var(--sp-6);
+nav svg {
+  display: none;
+}
+
+svg {
+  width: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.sound {
   display: grid;
-  gap: var(--sp-3);
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  color: var(--cyan);
 }
 
-.fineprint {
+.sound[aria-pressed='false'] {
   color: var(--text-faint);
 }
 
-@media (max-width: 720px) {
-  .masthead {
-    align-items: flex-start;
+.sound:hover {
+  color: var(--text);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-5);
+  max-width: 88rem;
+  margin: 0 auto;
+  padding: var(--sp-4) var(--gutter) calc(var(--sp-5) + var(--tabs-h));
+}
+
+.cut-enter-active {
+  transition:
+    opacity 0.22s,
+    transform 0.3s var(--out);
+}
+
+.cut-leave-active {
+  transition: opacity 0.1s;
+}
+
+.cut-enter-from {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.cut-leave-to {
+  opacity: 0;
+}
+
+@media (max-width: 860px) {
+  .top {
+    gap: var(--sp-3);
   }
+
+  .live span {
+    display: none;
+  }
+
+  .sound {
+    margin-left: auto;
+  }
+
   nav {
-    order: 3;
-    width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 21;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: var(--tabs-h);
+    margin: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--plate-solid);
+    border-top: 1px solid var(--line-bright);
   }
+
   nav button {
-    padding: 0.6rem 0.7rem;
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1rem;
+    height: 100%;
+    padding: 0;
+    font-size: 0.875rem;
+    clip-path: none;
   }
+
+  nav svg {
+    display: block;
+    width: 1.4rem;
+  }
+
+  nav b {
+    position: absolute;
+    top: 0.2rem;
+    left: calc(50% + 0.8rem);
+    font-size: 0.875rem;
+  }
+}
+</style>
+
+<style>
+:root {
+  --booth-summon: calc(6.4rem + var(--gutter) * 1.7);
+  --booth-page: var(--gutter);
+}
+
+@media (max-width: 860px) {
+  :root {
+    --booth-summon: calc(var(--tabs-h) + 9.4rem);
+    --booth-page: calc(var(--tabs-h) + 0.75rem);
+  }
+}
+
+/* A summon owns the whole screen: the page steps out and only the arena stays. */
+.showtime #app > :is(.top, main, footer) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ...except the announcer, who slides down beside the buttons to stay off the cards. */
+.showtime #app > .booth {
+  bottom: var(--gutter);
+  width: min(24rem, calc((100vw - 32rem) / 2));
+  min-width: 17rem;
 }
 </style>

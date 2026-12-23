@@ -62,6 +62,11 @@ export interface Player {
   id: string
   name: string
   className: string | null
+  /**
+   * Set once the contender has died. Purely a mark on the record: a fallen contender keeps their
+   * class and assets and can still summon. Absent means alive, so older saves need no upgrade.
+   */
+  fallen?: boolean
 }
 
 export interface Draw {

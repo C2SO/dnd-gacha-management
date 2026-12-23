@@ -1,35 +1,49 @@
 /* ============================================================================
-   Design tokens. Components reference these only — no raw color literals in
-   component styles, so the whole terminal can be re-tinted from one place.
+   Design tokens. Components reference these only, never raw color literals, so
+   the whole broadcast can be re-tinted from one place. The scenes in src/eggs
+   bring their own props and may break the rule. The WebGL arena keeps
+   its own copy of the grid colors in arena/moods.ts because shaders cannot
+   read custom properties.
+
+   Color carries meaning: blue is the system, yellow is something you can do,
+   red is death, gold is a 5★. Nothing else gets to use those last three.
    ========================================================================= */
 :root {
-  --bg: #05070d;
-  --bg-raised: #080c15;
-  --panel: #0b1018;
-  --panel-2: #0e1520;
-  --line: #1b2534;
-  --line-bright: #24344a;
+  --void: #02050e;
+  --bg: #02050e;
+  --plate: rgba(2, 8, 24, 0.86);
+  --plate-solid: #040c20;
+  --plate-lit: rgba(20, 90, 190, 0.38);
+  --well: rgba(1, 5, 16, 0.72);
+  --line: #143463;
+  --line-bright: #1f56a3;
 
-  --text: #dce8f5;
-  --text-dim: #7d93ab;
-  --text-faint: #55697f;
+  --text: #e8f6ff;
+  --text-dim: #a3c1e0;
+  --text-faint: #7d9fc4;
 
-  --cyan: #00e5ff;
-  --cyan-deep: #0891a3;
-  --magenta: #ff2e88;
-  --acid: #c6ff00;
-  --amber: #ffb100;
+  --blue: #1f8bff;
+  --cyan: #5fe3ff;
+  --yellow: #f7ee1b;
+  --red: #ff2b4a;
+  --red-soft: #ff8d9d;
+  --red-plate: rgba(40, 2, 12, 0.88);
+  --white: #ffffff;
 
-  --r3: #7d8fa8;
-  --r4: #a855f7;
-  --r5: #ffb100;
+  --r3: #6f93b8;
+  --r4: #b05bff;
+  --r5: #ffab1a;
+  --gold-plate: rgba(20, 11, 0, 0.8);
+  --gold-line: #8a5a08;
+  --gold-text: #ffe9c4;
 
-  --ok: #26e0a5;
-  --warn: #ffb100;
-  --danger: #ff4d6d;
+  --crash: #1b2bff;
+  --ok: #3df0b0;
+  --warn: #ffab1a;
+  --danger: #ff2b4a;
 
-  --display: 'Orbitron', 'Rajdhani', sans-serif;
-  --ui: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Tektur Variable', 'Chakra Petch', sans-serif;
+  --ui: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
 
   --sp-1: 0.25rem;
@@ -37,10 +51,27 @@
   --sp-3: 0.75rem;
   --sp-4: 1rem;
   --sp-5: 1.5rem;
-  --sp-6: 2rem;
+  --sp-6: 2.25rem;
 
-  --notch: 10px;
-  --shell-max: 1240px;
+  --gutter: clamp(0.875rem, 2.1vw, 1.75rem);
+  --head-h: 4.75rem;
+  /* Height of the phone tab bar; zero wherever the nav lives in the header. */
+  --tabs-h: 0px;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 860px) {
+  :root {
+    --head-h: 3.5rem;
+    --tabs-h: calc(3.6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Where a reveal's scan line sits, registered so it can be animated. */
+@property --seam {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 100%;
 }
 
 *,
@@ -49,51 +80,35 @@
   box-sizing: border-box;
 }
 
-html,
-body,
-#app {
-  min-height: 100%;
+html {
+  background: var(--void);
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--text);
   font-family: var(--ui);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
 
-/* Ambient backdrop: corner glows, a faint engineering grid, and scanlines. Purely
-   decorative and non-interactive. */
-body::before,
+/* An overlay owns the screen while it is up; the page behind should not scroll. */
+body.locked {
+  overflow: hidden;
+}
+
+/* Scanlines over everything. Light enough to read through, heavy enough to feel like a feed. */
 body::after {
   content: '';
   position: fixed;
   inset: 0;
+  z-index: 200;
   pointer-events: none;
-  z-index: 0;
-}
-
-body::before {
-  background:
-    radial-gradient(60rem 40rem at 12% -10%, rgba(0, 229, 255, 0.13), transparent 65%),
-    radial-gradient(50rem 36rem at 92% 4%, rgba(255, 46, 136, 0.11), transparent 62%),
-    radial-gradient(70rem 50rem at 50% 120%, rgba(168, 85, 247, 0.09), transparent 70%);
-}
-
-body::after {
-  background-image:
-    linear-gradient(rgba(0, 229, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 229, 255, 0.028) 1px, transparent 1px),
-    repeating-linear-gradient(rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 3px);
-  background-size:
-    64px 64px,
-    64px 64px,
-    100% 3px;
-  mask-image: radial-gradient(120% 100% at 50% 0%, #000 35%, transparent 92%);
+  background: repeating-linear-gradient(rgba(2, 5, 14, 0.16) 0 1px, transparent 1px 3px);
 }
 
 h1,
@@ -101,204 +116,202 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 0.95;
 }
 
-p {
+p,
+dl,
+dd,
+ul,
+ol,
+figure {
   margin: 0;
+  padding: 0;
 }
 
-a {
-  color: var(--cyan);
+ul,
+ol {
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 ::selection {
   background: var(--cyan);
-  color: var(--bg);
+  color: var(--void);
+}
+
+:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 3px;
 }
 
 /* ---------- shared primitives ---------- */
 
 .label {
-  font-family: var(--mono);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
-.mono {
-  font-family: var(--mono);
+.num {
+  font-family: var(--display);
   font-variant-numeric: tabular-nums;
 }
 
 .panel {
   position: relative;
-  background: linear-gradient(160deg, var(--panel-2), var(--panel));
+  background: var(--plate);
   border: 1px solid var(--line);
-  clip-path: polygon(
-    var(--notch) 0,
-    100% 0,
-    100% calc(100% - var(--notch)),
-    calc(100% - var(--notch)) 100%,
-    0 100%,
-    0 var(--notch)
-  );
 }
 
-.section-title {
-  font-family: var(--display);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--cyan);
+/* Page heading for the scrolling sections. */
+.page {
+  max-width: 88rem;
+  margin: 0 auto;
+  padding: var(--sp-4) var(--gutter) var(--sp-6);
 }
 
-.section-sub {
-  font-family: var(--mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-6);
+  margin-bottom: var(--sp-5);
+}
+
+.page-title {
+  font-size: clamp(2.75rem, 7vw, 5.25rem);
+  font-weight: 900;
+  line-height: 0.82;
+  letter-spacing: -0.02em;
+}
+
+.page-sub {
+  max-width: 44rem;
+  margin-top: var(--sp-3);
   color: var(--text-dim);
-  margin-top: var(--sp-2);
+  text-wrap: pretty;
 }
 
 .btn {
-  --btn-accent: var(--cyan);
+  --tone: var(--cyan);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
-  font-family: var(--mono);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text);
-  background: var(--panel-2);
-  border: 1px solid var(--line-bright);
-  padding: 0.7rem 1.1rem;
-  cursor: pointer;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.15rem;
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--tone);
+  background: var(--plate);
+  border: 1px solid color-mix(in srgb, var(--tone) 60%, transparent);
   transition:
-    border-color 0.15s,
-    color 0.15s,
     background 0.15s,
-    box-shadow 0.15s;
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    color 0.15s,
+    transform 0.1s;
 }
 
 .btn:hover:not(:disabled) {
-  color: var(--btn-accent);
-  border-color: var(--btn-accent);
-  box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.12);
+  background: var(--tone);
+  color: var(--void);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
 }
 
 .btn:disabled {
-  opacity: 0.32;
-  cursor: not-allowed;
+  opacity: 0.38;
 }
 
 .btn-primary {
-  color: var(--bg);
-  background: linear-gradient(120deg, var(--cyan), #6ff2ff);
-  border-color: transparent;
-  font-weight: 700;
-  box-shadow: 0 0 24px -8px rgba(0, 229, 255, 0.85);
+  color: var(--void);
+  background: var(--yellow);
+  border-color: var(--yellow);
 }
 
 .btn-primary:hover:not(:disabled) {
-  color: var(--bg);
-  background: linear-gradient(120deg, #6ff2ff, var(--cyan));
-  box-shadow: 0 0 30px -6px rgba(0, 229, 255, 0.95);
+  background: var(--white);
+  border-color: var(--white);
 }
 
 .btn-danger {
-  --btn-accent: var(--danger);
+  --tone: var(--red);
 }
 
 .btn-sm {
-  font-size: 0.62rem;
-  padding: 0.5rem 0.8rem;
+  min-height: 2.25rem;
+  font-size: 0.9rem;
+  padding: 0.35rem 0.8rem;
 }
 
 input,
 select,
 textarea {
-  font-family: var(--ui);
-  font-size: 0.95rem;
+  font: inherit;
   color: var(--text);
-  background: var(--bg-raised);
+  background: var(--well);
   border: 1px solid var(--line-bright);
   border-radius: 0;
-  padding: 0.55rem 0.7rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
 }
 
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--cyan);
-  outline: none;
+input::placeholder {
+  color: var(--text-faint);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 0;
 }
 
 select {
   appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
-    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  padding-right: 2.1rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--cyan) 50%),
+    linear-gradient(135deg, var(--cyan) 50%, transparent 50%);
   background-position:
-    calc(100% - 16px) 50%,
-    calc(100% - 11px) 50%;
-  background-size:
-    5px 5px,
-    5px 5px;
+    calc(100% - 17px) 52%,
+    calc(100% - 11px) 52%;
+  background-size: 6px 6px;
   background-repeat: no-repeat;
-  padding-right: 2rem;
 }
 
-:focus-visible {
-  outline: 2px solid var(--cyan);
-  outline-offset: 2px;
+option {
+  background: var(--plate-solid);
 }
 
-.stars {
-  font-family: var(--mono);
-  letter-spacing: 0.1em;
+[data-rarity='3'] {
+  --rarity: var(--r3);
 }
-
-.r3 {
-  color: var(--r3);
+[data-rarity='4'] {
+  --rarity: var(--r4);
 }
-.r4 {
-  color: var(--r4);
-}
-.r5 {
-  color: var(--r5);
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-family: var(--mono);
-  font-size: 0.6rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid currentColor;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.scroll-x {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.stack {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
+[data-rarity='5'] {
+  --rarity: var(--r5);
 }
 
 .sr-only {
@@ -308,23 +321,30 @@ select {
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+.stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
 }
-::-webkit-scrollbar-track {
-  background: var(--bg-raised);
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-bright) transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--line-bright);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--cyan-deep);
+
+/* No GPU: a flat grid stands in for the arena so the page still has a place to stand. */
+.no-gl body {
+  background:
+    linear-gradient(rgba(31, 139, 255, 0.14) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(90deg, rgba(31, 139, 255, 0.14) 1px, transparent 1px) 0 0 / 56px 56px,
+    radial-gradient(70rem 40rem at 50% 60%, rgba(20, 90, 255, 0.35), transparent 70%),
+    var(--void);
+  background-attachment: fixed;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -332,7 +352,9 @@ select {
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
   }
 }
