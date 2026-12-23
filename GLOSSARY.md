@@ -39,6 +39,14 @@ A character a **Sponsor** has put up to be drawn. Each one can be held by at mos
 **Contender** per session.
 _Avoid_: Unit, character
 
+**Portrait**:
+An **Asset**'s art cropped to a frame, led by the face with as much of the body as fits.
+_Avoid_: Thumbnail, picture
+
+**Figure**:
+An **Asset**'s art shown whole and uncropped, as on the summon stage.
+_Avoid_: Full art, portrait
+
 ### Drawing assets
 
 **Banner**:
