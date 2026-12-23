@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Unit } from '../types'
 import { useSession } from '../composables/useSession'
 import { damageLine, splitName } from '../utils/unitPresentation'
@@ -11,18 +11,25 @@ import FigureArt from './FigureArt.vue'
  * The banner's headliners. One stands in the light with live callouts while the next two wait
  * behind, and they trade places every few seconds. Anyone not drawn yet is a silhouette, and
  * their callouts admit nothing.
+ *
+ * A `guest` is called up out of turn and holds the light for as long as they are asked for.
  */
-const props = defineProps<{ cast: Unit[] }>()
+const props = defineProps<{ cast: Unit[]; guest?: Unit | null }>()
+const emit = defineEmits<{ lead: [unitId: number] }>()
 const session = useSession()
 
 const ROTATE_MS = 9000
+/** Long enough that sweeping across a row of guests does not strobe the stage. */
+const SETTLE_MS = 80
 const index = ref(0)
+/** A guest with no turn of their own in the cast. They stand in for whoever's turn it is. */
+const standIn = shallowRef<Unit | null>(null)
 const root = ref<HTMLElement | null>(null)
 const box = ref({ w: 0, h: 0 })
 const natural = ref({ w: 0, h: 0 })
 
 const at = (offset: number) => props.cast[(index.value + offset) % props.cast.length]
-const hero = computed(() => at(0))
+const hero = computed(() => standIn.value ?? at(0))
 const left = computed(() => (props.cast.length > 2 ? at(2) : null))
 const right = computed(() => (props.cast.length > 1 ? at(1) : null))
 const calls = computed(() => {
@@ -47,19 +54,46 @@ const known = computed(() => isDrawn(hero.value))
 let timer: ReturnType<typeof setInterval> | undefined
 function restart() {
   clearInterval(timer)
-  if (props.cast.length > 1 && !reducedMotion()) {
-    timer = setInterval(() => {
-      if (!document.hidden) index.value = (index.value + 1) % props.cast.length
-    }, ROTATE_MS)
-  }
+  if (props.guest || reducedMotion()) return
+  timer = setInterval(() => {
+    if (document.hidden) return
+    standIn.value = null
+    index.value = (index.value + 1) % props.cast.length
+  }, ROTATE_MS)
 }
+
+/** Skips ahead to their next turn if they have one, so nobody waits behind themselves. */
+function callUp(unit: Unit) {
+  const turns = props.cast.findIndex((_, i) => at(i).id === unit.id)
+  standIn.value = turns < 0 ? unit : null
+  if (turns > 0) index.value = (index.value + turns) % props.cast.length
+}
+
+let settle: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => props.guest,
+  (guest) => {
+    restart()
+    // When they are let go they keep the light for one full turn, and the show moves on from there.
+    // A tap lets go before the stage has settled, so that must not cancel it.
+    if (!guest) return
+    clearTimeout(settle)
+    settle = setTimeout(() => callUp(guest), SETTLE_MS)
+  },
+)
 
 watch(
   () => props.cast.map((u) => u.id).join(),
   () => {
     index.value = 0
+    standIn.value = null
     restart()
   },
+)
+watch(
+  () => hero.value.id,
+  (id) => emit('lead', id),
+  { immediate: true },
 )
 watch(
   () => hero.value.id,
@@ -76,6 +110,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer.disconnect()
   clearInterval(timer)
+  clearTimeout(settle)
 })
 
 /** Where the art actually landed inside the box, so overlays can point at parts of it. */

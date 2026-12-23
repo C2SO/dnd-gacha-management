@@ -115,6 +115,10 @@ function castOf(id: number): Unit[] {
   return [...cast.slice(lead), ...cast.slice(0, lead)]
 }
 const cast = computed(() => castOf(bannerId.value))
+/** Who has the light on stage, and so which cell of the meter is lit. */
+const leadId = ref(0)
+/** Whoever is being pointed at in the meter. The stage calls them up. */
+const guest = shallowRef<Unit | null>(null)
 
 /** A banner is fronted by whoever has been drawn from it, best first. Until then, by a silhouette. */
 function facesOf(id: number): Unit[] {
@@ -206,13 +210,13 @@ async function again() {
 <template>
   <section class="summon" aria-label="Summon">
     <div class="stage">
-      <HeroStage v-if="cast.length" :key="bannerId" class="hero" :cast="cast" />
+      <HeroStage v-if="cast.length" :key="bannerId" class="hero" :cast="cast" :guest="guest" @lead="(id) => (leadId = id)" />
     </div>
 
     <div class="info">
       <p class="count">Banner {{ bannerId }}</p>
       <h1 v-fit>{{ banner?.name }}</h1>
-      <PoolMeter :banner-id="bannerId" />
+      <PoolMeter :banner-id="bannerId" :lit="leadId" @point="(unit) => (guest = unit)" />
       <PityAndGems :contender="player" />
     </div>
 
