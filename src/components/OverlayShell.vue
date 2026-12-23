@@ -1,3 +1,8 @@
+<script lang="ts">
+/** Open overlays, bottom to top. Only the top one gets the keyboard. */
+const stack: symbol[] = []
+</script>
+
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
@@ -13,6 +18,7 @@ const props = withDefaults(
 const emit = defineEmits<{ close: [] }>()
 
 const root = ref<HTMLElement | null>(null)
+const self = Symbol()
 let restore: Element | null = null
 
 function focusables(): HTMLElement[] {
@@ -20,10 +26,15 @@ function focusables(): HTMLElement[] {
     .filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null)
 }
 
+/**
+ * Heard on the window, because focus can fall out of an overlay: clicking a button that then
+ * disappears hands it to the body, and Escape still has to work from there.
+ */
 function onKey(event: KeyboardEvent) {
+  if (stack[stack.length - 1] !== self) return
   if (event.key === 'Escape' && props.dismissable) {
-    event.stopPropagation()
     emit('close')
+    return
   }
   if (event.key !== 'Tab') return
   const items = focusables()
@@ -39,12 +50,15 @@ function onKey(event: KeyboardEvent) {
 onMounted(() => {
   restore = document.activeElement
   document.body.classList.add('locked')
+  stack.push(self)
+  addEventListener('keydown', onKey)
   root.value?.focus({ preventScroll: true })
 })
 
 onBeforeUnmount(() => {
-  // Overlays stack, so only the last one out unlocks the page.
-  if (document.querySelectorAll('[data-overlay]').length <= 1) document.body.classList.remove('locked')
+  removeEventListener('keydown', onKey)
+  stack.splice(stack.indexOf(self), 1)
+  if (!stack.length) document.body.classList.remove('locked')
   if (restore instanceof HTMLElement && restore.isConnected) restore.focus({ preventScroll: true })
 })
 </script>
@@ -61,7 +75,6 @@ onBeforeUnmount(() => {
       aria-modal="true"
       tabindex="-1"
       :aria-label="label"
-      @keydown="onKey"
       @click.self="dismissable && !sticky && emit('close')"
     >
       <slot />
