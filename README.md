@@ -216,7 +216,8 @@ CSV updates past ledger entries too.
 Older save files still load. A `version: 1` file has its banner thresholds and per-draw rarity
 fields dropped; a pre-`version: 3` file has its dealt-class pile reconstructed from whatever the
 contenders were holding. A file with no `round` starts at round 1 with every draw intact. Banners
-still called by an old default name take the new one. Everything else is preserved either way.
+still called by an old default name take the new one, and portrait links listed in `MOVED_ART` in
+[`src/data/defaults.ts`](src/data/defaults.ts) take their replacement. Everything else is preserved either way.
 
 ## Running it locally
 
