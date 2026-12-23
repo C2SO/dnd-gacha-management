@@ -70,7 +70,9 @@ function charge(): Promise<void> {
   const lockAt = props.results.map((_, i) => CHARGE_MS * (0.3 + (0.5 * (i + 1)) / props.results.length))
   let upgraded = !fakeOut
   let lastSpin = 0
-  sfx.charge(CHARGE_MS / 1000)
+  let spins = 0
+  // Follows the color on screen, not the result, or the sound would spoil a fake-out.
+  sfx.charge(CHARGE_MS / 1000, glow.value)
 
   return new Promise((resolve) => {
     const step = () => {
@@ -88,7 +90,7 @@ function charge(): Promise<void> {
         for (let i = locked.value; i < faces.value.length; i++) {
           faces.value[i] = 1 + Math.floor(Math.random() * props.results[i].poolSize)
         }
-        if (locked.value < faces.value.length) sfx.tick(progress * 20)
+        if (locked.value < faces.value.length && spins++ % 3 === 0) sfx.tick(progress * 20)
       }
       if (!upgraded && progress > 0.86) {
         upgraded = true

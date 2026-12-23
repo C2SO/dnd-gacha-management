@@ -7,6 +7,9 @@ import { ref } from 'vue'
  * The brief is a cyberpunk stadium: heavy machinery and detuned synths on the floor, a crowd in
  * the seats, and a building big enough to answer back. Bare square and triangle waves are what
  * made it sound like a handheld console, so nothing here uses one.
+ *
+ * People talk over this for hours and summon dozens of times, so loudness is earned: an ordinary
+ * draw is a quiet, dry bit of machinery, and the crowd and the horn are kept for a 5★.
  */
 
 const MUTE_KEY = 'even-odds-muted'
@@ -122,6 +125,9 @@ interface Shape {
   echo?: number
 }
 
+/** No two impacts are quite the same, which is what keeps the hundredth one bearable. */
+const drift = () => 0.96 + Math.random() * 0.08
+
 /** A volume envelope, wired to the desk. */
 function fader(ctx: AudioContext, start: number, { dur = 0.2, gain = 0.2, attack = 0.004, hold = 0, echo = 0 }: Shape): GainNode {
   const amp = ctx.createGain()
@@ -160,8 +166,9 @@ function thud({ f = 130, to = 40, ...shape }: Shape & { f?: number; to?: number 
   const start = ctx.currentTime + (shape.at ?? 0)
   const dur = shape.dur ?? 0.2
   const osc = ctx.createOscillator()
-  osc.frequency.setValueAtTime(f, start)
-  osc.frequency.exponentialRampToValueAtTime(to, start + dur * 0.45)
+  const pitch = drift()
+  osc.frequency.setValueAtTime(f * pitch, start)
+  osc.frequency.exponentialRampToValueAtTime(to * pitch, start + dur * 0.45)
   osc.connect(fader(ctx, start, { ...shape, dur }))
   osc.start(start)
   osc.stop(start + dur + 0.05)
@@ -218,10 +225,11 @@ function hiss({ from, to, q = 1, ...shape }: Shape & { from: number; to: number;
   source.buffer = noise
   source.loop = true
   const filter = ctx.createBiquadFilter()
+  const pitch = drift()
   filter.type = 'bandpass'
   filter.Q.value = q
-  filter.frequency.setValueAtTime(from, start)
-  filter.frequency.exponentialRampToValueAtTime(to, end)
+  filter.frequency.setValueAtTime(from * pitch, start)
+  filter.frequency.exponentialRampToValueAtTime(to * pitch, end)
   source.connect(filter).connect(fader(ctx, start, shape))
   source.start(start, Math.random() * 2.5)
   source.stop(end + 0.05)
@@ -269,6 +277,44 @@ function crowd({ at = 0, dur = 1.5, gain = 0.3, attack = 0.2, turn = 1 }: Omit<S
   }
 }
 
+/** A choir with no people in it: saws through the resonances of an open mouth. */
+function choir({ notes, ...shape }: Shape & { notes: number[] }) {
+  const ctx = audio()
+  if (!ctx) return
+  const start = ctx.currentTime + (shape.at ?? 0)
+  const end = start + (shape.dur ?? 1)
+  const amp = fader(ctx, start, shape)
+  const throats = [[680, 1, 5], [1120, 0.6, 7], [2700, 0.22, 9]].map(([f, level, q]) => {
+    const throat = ctx.createBiquadFilter()
+    throat.type = 'bandpass'
+    throat.frequency.value = f
+    throat.Q.value = q
+    const mix = ctx.createGain()
+    mix.gain.value = level
+    throat.connect(mix).connect(amp)
+    return throat
+  })
+  for (const f of notes) {
+    for (const cents of [-13, 0, 11]) {
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.value = f
+      osc.detune.value = cents
+      // The slow waver of people holding a note, except it is perfectly regular.
+      const waver = ctx.createOscillator()
+      waver.frequency.value = 4.6 + cents * 0.02
+      const depth = ctx.createGain()
+      depth.gain.value = 9
+      waver.connect(depth).connect(osc.detune)
+      throats.forEach((throat) => osc.connect(throat))
+      for (const o of [osc, waver]) {
+        o.start(start)
+        o.stop(end + 0.05)
+      }
+    }
+  }
+}
+
 /** The one they sound when somebody scores. */
 function horn({ at = 0, dur = 1.5, gain = 0.3 }: Shape) {
   synth({ notes: [116.5, 146.8, 174.6, 233.1], at, dur, gain: gain * 0.5, attack: 0.07, hold: dur * 0.6, cutoff: 1100, sweep: 1700, q: 2, voices: 3, spread: 9, echo: 0.6 })
@@ -295,9 +341,9 @@ export const sfx = {
     thud({ f: 170, to: 80, dur: 0.05, gain: 0.16 })
   },
   select() {
-    hiss({ from: 3200, to: 1500, dur: 0.035, gain: 0.16, q: 2 })
-    thud({ f: 150, to: 58, dur: 0.12, gain: 0.34 })
-    synth({ notes: [73.4, 146.8], dur: 0.2, gain: 0.12, cutoff: 1500, sweep: 160, voices: 2, echo: 0.15 })
+    hiss({ from: 3000, to: 1500, dur: 0.035, gain: 0.26, q: 1.6 })
+    thud({ f: 150, to: 62, dur: 0.09, gain: 0.17 })
+    synth({ notes: [73.4, 146.8], dur: 0.14, gain: 0.1, cutoff: 1400, sweep: 170, voices: 2 })
   },
   /** The arena buzzer. */
   deny() {
@@ -313,53 +359,47 @@ export const sfx = {
     thud({ f: 120, to: 52, at: 0.1, dur: 0.14, gain: 0.2 })
   },
 
-  /** The build-up: the bass climbs, the stands stamp faster and faster, everybody gets up. */
-  charge(seconds: number) {
-    synth({ notes: [36.7, 73.4], glide: 2, dur: seconds, gain: 0.34, cutoff: 90, sweep: 2600, q: 3, voices: 4, spread: 26, attack: seconds * 0.75 })
-    hiss({ from: 220, to: 6400, dur: seconds, gain: 0.2, q: 0.8, attack: seconds * 0.88, echo: 0.3 })
-    crowd({ dur: seconds * 1.05, gain: 0.26, attack: seconds * 0.9, turn: 1.25 })
-    ;[0, 0.22, 0.41, 0.56, 0.68, 0.78, 0.86, 0.92].forEach((share, i) => stomp(share * seconds, 0.26 + i * 0.05))
+  /** The build-up: a turbine under the floor. Only a gold one gets the stands on their feet. */
+  charge(seconds: number, rarity = 3) {
+    synth({ notes: [36.7, 73.4], glide: 1.5, dur: seconds, gain: 0.23, cutoff: 90, sweep: rarity === 5 ? 1700 : 1200, q: 2, spread: 16, attack: seconds * 0.8 })
+    hiss({ from: 200, to: 2600, dur: seconds, gain: 0.08, q: 0.9, attack: seconds * 0.9 })
+    ;[0, 0.36, 0.64, 0.84].forEach((share, i) => thud({ f: 80, to: 42, at: share * seconds, dur: 0.18, gain: 0.14 + i * 0.04 }))
+    if (rarity === 5) crowd({ dur: seconds, gain: 0.1, attack: seconds * 0.9, turn: 1.2 })
   },
-  tick: (step: number) => hiss({ from: 1700 + step * 130, to: 1300 + step * 110, dur: 0.022, gain: 0.4, q: 3 }),
+  tick: (step: number) => hiss({ from: 1500 + step * 70, to: 1200 + step * 60, dur: 0.018, gain: 0.2, q: 3 }),
   /** A die settling: a clamp closing. */
   lock(index: number) {
-    thud({ f: 125 + index * 10, to: 48, dur: 0.2, gain: 0.55 })
-    metal({ f: 290 * 1.09 ** index, dur: 0.3, gain: 0.07, echo: 0.4 })
-    hiss({ from: 2400, to: 700, dur: 0.06, gain: 0.2 })
+    thud({ f: 125 + index * 8, to: 52, dur: 0.12, gain: 0.3 })
+    metal({ f: 290 * 1.06 ** index, dur: 0.16, gain: 0.03, echo: 0.12 })
   },
   impact() {
-    thud({ f: 125, to: 27, dur: 1.2, gain: 0.95, echo: 0.3 })
-    hiss({ from: 2600, to: 80, dur: 0.9, gain: 0.5, q: 0.5, echo: 0.6 })
-    crowd({ at: 0.05, dur: 1.6, gain: 0.22, attack: 0.1, turn: 0.9 })
+    thud({ f: 115, to: 34, dur: 0.55, gain: 0.52, echo: 0.12 })
+    hiss({ from: 1700, to: 110, dur: 0.35, gain: 0.22, q: 0.6, echo: 0.15 })
   },
   /** The fake-out breaking. */
   upgrade(rarity: number) {
-    const notes = rarity === 5 ? [146.8, 293.7, 349.2, 440, 659.3] : [110, 220, 261.6, 329.6]
-    hiss({ from: 700, to: 8200, dur: 0.3, gain: 0.3, q: 0.7, echo: 0.5 })
-    thud({ f: 140, to: 36, dur: 0.5, gain: 0.7 })
-    synth({ notes, dur: 1, gain: 0.1, cutoff: 600, sweep: 5200, voices: 4, spread: 20, echo: 0.5 })
-    crowd({ dur: 1.5, gain: 0.3, attack: 0.12, turn: 1.2 })
+    const notes = rarity === 5 ? [146.8, 293.7, 349.2, 440] : [110, 220, 261.6, 329.6]
+    hiss({ from: 700, to: 5200, dur: 0.24, gain: 0.13, q: 0.7, echo: 0.2 })
+    thud({ f: 130, to: 40, dur: 0.35, gain: 0.35 })
+    synth({ notes, dur: 0.75, gain: 0.055, cutoff: 500, sweep: 3200, voices: 4, spread: 18, echo: 0.25 })
+    if (rarity === 5) crowd({ dur: 1.1, gain: 0.12, attack: 0.15, turn: 1.2 })
   },
-  deal(index: number) {
-    hiss({ from: 900, to: 3800, at: index * 0.08, dur: 0.1, gain: 0.22, q: 1.2 })
-    thud({ f: 140, to: 66, at: index * 0.08 + 0.05, dur: 0.07, gain: 0.2 })
-  },
+  deal: (index: number) => hiss({ from: 900, to: 2900, at: index * 0.08, dur: 0.08, gain: 0.14, q: 1.3 }),
+  /** Plain for a 3★, a chord for a 4★, and for a 5★ a breath held before the splash. */
   flip(rarity: number) {
-    hiss({ from: 480, to: 4200, dur: 0.16, gain: 0.24, q: 1.1, attack: 0.05 })
-    thud({ f: 130, to: 46, at: 0.07, dur: 0.22, gain: 0.45 })
-    if (rarity === 3) synth({ notes: [73.4, 146.8, 220], at: 0.08, dur: 0.4, gain: 0.1, cutoff: 1900, sweep: 180, echo: 0.25 })
-    if (rarity === 4) {
-      synth({ notes: [73.4, 146.8, 220, 261.6, 329.6], at: 0.08, dur: 0.95, gain: 0.1, cutoff: 3800, sweep: 300, voices: 4, echo: 0.45 })
-      crowd({ at: 0.1, dur: 1.2, gain: 0.17, attack: 0.12, turn: 1.1 })
-    }
-    // Everyone sees the gold a moment before it lands, and breathes in.
-    if (rarity === 5) crowd({ at: 0.05, dur: 0.75, gain: 0.26, attack: 0.6, turn: 1.4 })
+    hiss({ from: 480, to: 2900, dur: 0.12, gain: 0.16, q: 1.2, attack: 0.04 })
+    thud({ f: 125, to: 50, at: 0.06, dur: 0.13, gain: 0.27 })
+    if (rarity === 3) synth({ notes: [73.4, 146.8], at: 0.07, dur: 0.24, gain: 0.08, cutoff: 1300, sweep: 170 })
+    if (rarity === 4) synth({ notes: [73.4, 146.8, 220, 329.6], at: 0.07, dur: 0.75, gain: 0.12, cutoff: 3000, sweep: 280, voices: 4, echo: 0.2 })
+    if (rarity === 5) crowd({ at: 0.05, dur: 0.7, gain: 0.12, attack: 0.55, turn: 1.4 })
   },
+  /** The one moment everybody is supposed to look up. */
   fiveStar() {
-    sfx.impact()
-    horn({ at: 0.14, dur: 1.9, gain: 0.5 })
-    synth({ notes: [73.4, 146.8, 220, 293.7, 349.2, 440, 659.3], at: 0.1, dur: 2.9, gain: 0.09, cutoff: 500, sweep: 6200, voices: 4, spread: 22, attack: 0.03, echo: 0.6 })
-    crowd({ at: 0.1, dur: 4.4, gain: 0.46, attack: 0.3, turn: 1.12 })
+    thud({ f: 125, to: 29, dur: 1, gain: 0.8, echo: 0.25 })
+    hiss({ from: 2400, to: 90, dur: 0.6, gain: 0.26, q: 0.5, echo: 0.35 })
+    horn({ at: 0.12, dur: 1.1, gain: 0.3 })
+    synth({ notes: [73.4, 146.8, 220, 293.7, 349.2, 440], at: 0.08, dur: 2, gain: 0.065, cutoff: 500, sweep: 4600, voices: 4, spread: 20, attack: 0.03, echo: 0.35 })
+    crowd({ at: 0.1, dur: 2.6, gain: 0.24, attack: 0.25, turn: 1.12 })
   },
   scan(seconds: number) {
     synth({ notes: [110, 164.8], dur: seconds, gain: 0.08, cutoff: 180, sweep: 3400, q: 9, voices: 2, attack: seconds * 0.4, echo: 0.4 })
@@ -423,20 +463,37 @@ export const sfx = {
     horn({ at: 1.32, dur: 1.8, gain: 0.4 })
     crowd({ at: 0.2, dur: 4.6, gain: 0.44, attack: 1.2, turn: 1.15 })
   },
+  /**
+   * Evensong at the end of the world. The pipes are still in there, and the hymn has not changed,
+   * but the choir is synthetic, the pedals run on a motor and something large keeps time below.
+   */
   organ() {
     const bars = [[131, 262, 330, 392], [110, 220, 262, 330], [87, 175, 220, 262], [98, 196, 247, 294], [131, 262, 330, 523]]
-    bars.forEach((notes, bar) =>
-      notes.forEach((f) =>
-        [1, 2, 4].forEach((harmonic, i) =>
-          sine({ f: f * harmonic, at: bar * 1.5, dur: bar === 4 ? 4 : 1.7, gain: 0.06 / (i + 1), attack: 0.09, echo: 0.6 }),
-        ),
-      ),
-    )
+    const BAR = 1.5
+    bars.forEach((notes, bar) => {
+      const at = bar * BAR
+      const last = bar === bars.length - 1
+      const dur = last ? 4 : 1.75
+      for (const f of notes) {
+        ;[1, 2, 4].forEach((harmonic, i) => sine({ f: f * harmonic, at, dur, gain: 0.032 / (i + 1), attack: 0.09, echo: 0.5 }))
+      }
+      synth({ notes: notes.slice(1), at, dur, gain: 0.045, attack: 0.25, hold: dur * 0.3, cutoff: 350, sweep: last ? 2600 : 1300, voices: 4, spread: 15, echo: 0.4 })
+      choir({ notes: notes.slice(1), at, dur, gain: 0.1, attack: 0.35, hold: dur * 0.35, echo: 0.7 })
+      thud({ f: 85, to: 36, at, dur: 0.5, gain: 0.3, echo: 0.35 })
+      const pulses = last ? 4 : 8
+      for (let i = 0; i < pulses; i++) {
+        synth({ notes: [notes[0] / 2, notes[0]], at: at + (i * BAR) / 8, dur: 0.17, gain: last ? 0.11 - i * 0.025 : 0.11, cutoff: 900, sweep: 130, q: 4, voices: 2, spread: 10 })
+      }
+    })
+    metal({ f: 262, dur: 2.6, gain: 0.035, echo: 0.8 })
+    metal({ f: 392, at: 4 * BAR, dur: 3.4, gain: 0.04, echo: 0.9 })
   },
-  /** A chapel bell and the choir behind it. */
+  /** One bell, one amen, and the servers humming along. */
   blessing() {
-    metal({ f: 440, dur: 1.8, gain: 0.05, echo: 0.8 })
-    synth({ notes: [220, 277.2, 329.6, 440], dur: 1.9, gain: 0.07, attack: 0.35, cutoff: 700, sweep: 1100, voices: 4, spread: 12, echo: 0.7 })
+    metal({ f: 392, dur: 1.7, gain: 0.04, echo: 0.7 })
+    choir({ notes: [174.6, 220, 261.6, 349.2], dur: 0.95, gain: 0.1, attack: 0.18, hold: 0.2, echo: 0.6 })
+    choir({ notes: [130.8, 196, 261.6, 329.6], at: 0.75, dur: 1.7, gain: 0.11, attack: 0.2, hold: 0.4, echo: 0.8 })
+    synth({ notes: [65.4, 130.8], at: 0.75, dur: 1.6, gain: 0.09, cutoff: 160, sweep: 900, attack: 0.3, voices: 3, spread: 14, echo: 0.3 })
   },
   gallop() {
     for (let i = 0; i < 26; i++) {
