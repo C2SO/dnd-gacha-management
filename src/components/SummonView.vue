@@ -6,6 +6,7 @@ import { useAnnouncer } from '../composables/useAnnouncer'
 import { opensBefore } from '../data/defaults'
 import { MAX_PULLS, type DrawResult } from '../utils/drawEngine'
 import { sfx } from '../audio/sfx'
+import { wait } from '../utils/motion'
 import { isHaruUrara, isUma } from '../eggs/lore'
 import PityAndGems from '../eggs/PityAndGems.vue'
 import { useCelebrations } from '../eggs/useCelebrations'
@@ -142,6 +143,7 @@ function pick(change: () => void) {
 function summon() {
   if (!canSummon.value || !player.value || !banner.value) return sfx.deny()
   const celebrate = celebrations.snapshot()
+  announcer.setQuiet(true)
   // The draw is rolled and recorded here, before a single particle moves.
   const outcome = session.summon(playerId.value, bannerId.value, count.value)
   if (!outcome.results.length) return
@@ -170,23 +172,32 @@ function onRevealed(celebrated: ReadonlySet<number>) {
 
   const fives = units.filter((u) => u.rarity === 5).length
   const dud = units.length > 2 && units.every((u) => u.rarity === 3)
-  const comment = () => announcer.cue(full ? 'full' : fives > 1 ? 'jackpot' : fives ? 'five' : dud ? 'dud' : 'draw', current.player.name)
-  // Phones have no room for a heckler beside five cards, so the remark waits for the exit.
-  if (matchMedia('(max-width: 860px)').matches) remark = comment
-  // Credits get to finish before anybody talks over them.
-  else if (full) void eggs.quiet().then(comment)
-  else comment()
+  remark = () => announcer.cue(full ? 'full' : fives > 1 ? 'jackpot' : fives ? 'five' : dud ? 'dud' : 'draw', current.player.name)
+  // Phones have no room for a heckler beside five cards, so there it waits for the exit. Elsewhere
+  // he lets the last card settle and any scene finish before opening his mouth.
+  if (matchMedia('(max-width: 860px)').matches) return
+  void eggs
+    .quiet()
+    .then(() => wait(1600))
+    .then(() => show.value?.key === current.key && speakUp())
 }
 
 let remark: (() => void) | null = null
-function leave() {
-  show.value = null
+function speakUp() {
+  announcer.setQuiet(false)
   remark?.()
   remark = null
 }
 
+function leave() {
+  show.value = null
+  speakUp()
+}
+
 async function again() {
   await eggs.quiet()
+  // Too late for that one now; talking over the next would be worse.
+  remark = null
   leave()
   summon()
 }

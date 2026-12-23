@@ -280,18 +280,26 @@ export const sfx = {
       synth({ notes: [36.7, 73.4], glide: 1.6, dur: seconds, gain: 0.23, cutoff: 90, sweep: 1300, q: 2, attack: seconds * 0.8 })
       ;[0, 0.3, 0.54, 0.73, 0.87].forEach((share, i) => thud({ f: 80, to: 42, at: share * seconds, dur: 0.18, gain: 0.12 + i * 0.03 }))
     }),
-  /** The lights are out. Two heartbeats, and nothing else. */
-  hold: () =>
+  /** The lights are out. Heartbeats, evenly spread, and nothing else. */
+  hold: (seconds: number, hearts = 2) =>
     solo('build', () => {
-      heartbeat(0.12, 0.26)
-      heartbeat(0.66, 0.32)
+      for (let i = 0; i < hearts; i++) heartbeat(0.1 + (i * (seconds - 0.2)) / hearts, 0.24 + i * 0.02)
     }),
-  /** A card that will not lie still. Each step up is tighter than the last. */
+  /** The turbine losing its nerve. */
+  rewind: (seconds: number) =>
+    solo('build', () => synth({ notes: [73.4, 110], glide: 0.45, dur: seconds, gain: 0.15, cutoff: 1100, sweep: 130, attack: 0.02 })),
+  /** All of that for nothing. */
+  letdown: () =>
+    solo('build', () => {
+      synth({ notes: [146.8, 174.6], glide: 0.84, dur: 0.34, gain: 0.08, cutoff: 900, sweep: 400 })
+      synth({ notes: [110, 130.8], glide: 0.6, at: 0.3, dur: 0.6, gain: 0.09, cutoff: 800, sweep: 130 })
+    }),
+  /** A card that will not lie still. Named for the color it is bluffing with, not for what it is. */
   tease: (rarity: number) =>
     solo('build', () => {
       if (rarity <= 3) return thud({ f: 105, to: 58, dur: 0.1, gain: 0.12 })
       const gold = rarity === 5
-      synth({ notes: gold ? [146.8, 220, 293.7] : [110, 164.8], glide: 1.12, dur: gold ? 1.1 : 0.8, gain: gold ? 0.09 : 0.08, attack: gold ? 0.9 : 0.6, cutoff: 200, sweep: gold ? 2200 : 1200 })
+      synth({ notes: gold ? [146.8, 220, 293.7] : [110, 164.8], glide: 1.12, dur: gold ? 1 : 0.8, gain: gold ? 0.09 : 0.08, attack: gold ? 0.9 : 0.6, cutoff: 200, sweep: gold ? 2200 : 1200 })
       ;(gold ? [0, 0.3, 0.55, 0.76, 0.92] : [0, 0.36]).forEach((at) => thud({ f: 92, to: 50, at, dur: 0.12, gain: 0.16 }))
     }),
   tick: (step: number) => flick({ f: 1400 + step * 60, dur: 0.014, gain: 0.11 }),

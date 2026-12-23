@@ -17,7 +17,7 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 
 - **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
   the next one, so a class is never dealt twice and nobody gets to pick, except you: *Set class* puts one on a
-  contender by hand and returns what they held to the deck, or burns it if you tick the box. The deck at the bottom
+  contender by hand and returns what they held to the deck. The deck at the bottom
   shows where every class went. Contenders can be marked dead here, and revived, and each has a
   note for gems, level and wounds.
 - **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per
@@ -69,12 +69,14 @@ and locking a banner again never touches what was already drawn. Which banner op
 
 ### What the build-up tells you
 
-Not much, at first. Every build-up starts blue whatever is coming. It may turn purple on the way up,
-and the lights may go out at the top. Gold is only ever found on the far side of the dark, but purple
-and nothing at all are in there too. Two things always hold: it ends on the color of the best asset in
-the summon, and it never shows a better color than that along the way. Gold always pays out.
+Nothing, until it is over. There are half a dozen of them and no two in a row are the same: the lights
+cut out, the power browns out, it stalls and starts again, a wheel of colors spins down. Which one plays
+and how long it takes are picked without looking at what was drawn, in
+[`src/utils/suspense.ts`](src/utils/suspense.ts), so there is nothing to read into them.
 
-The cards say the rest. Each one trembles before it turns, and the good ones keep going.
+More often than not it ends by showing its color, and that color is always the best rarity in the summon.
+If there is nothing special in there, it says so. The rest of the time it keeps quiet and leaves it to
+the cards. Those bluff as well: any card can tremble, glow gold and turn out to be a 3★.
 
 ### Sound and motion
 

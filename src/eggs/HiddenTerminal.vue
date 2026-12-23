@@ -45,7 +45,7 @@ const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
     const name = Object.keys(sfx).find((key) => key.toLowerCase() === args.toLowerCase())
     if (!name) return ['Sound desk. Type "sound" and one of these:', Object.keys(sfx).join('  ')]
     // The few that take a length or a rarity get a flattering one.
-    const setting = { charge: 3.2, scan: 0.75, flip: 4, upgrade: 5, tease: 5 }[name] ?? 0
+    const setting = { charge: 3, hold: 1.4, rewind: 0.9, scan: 0.75, flip: 4, upgrade: 5, tease: 5 }[name] ?? 0
     ;(sfx as Record<string, (setting: number) => void>)[name](setting)
     return [{ text: `Playing ${name}. The neighbors have been notified.`, tone: 'good' }]
   },

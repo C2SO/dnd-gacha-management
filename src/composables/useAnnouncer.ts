@@ -15,6 +15,8 @@ const CHANCE: Partial<Record<Cue, number>> = { draw: 0.3, dud: 0.7, class: 0.5 }
 const speech = ref<{ key: number; text: string } | null>(null)
 const recent: string[] = []
 let interruptions = 0
+/** True while cards are being turned. Anything he said, old or new, would read as a hint. */
+let offMic = false
 let hold: ReturnType<typeof setTimeout> | undefined
 let idle: ReturnType<typeof setTimeout> | undefined
 
@@ -29,7 +31,7 @@ export function useAnnouncer() {
   const { state } = useSession()
 
   function cue(kind: Cue, name?: string, details: Record<string, string | number> = {}) {
-    if (Math.random() > (CHANCE[kind] ?? 1)) return
+    if (offMic || Math.random() > (CHANCE[kind] ?? 1)) return
     const stakes = STAKES.find((s) => state.round >= s.from)?.stakes ?? 'low'
     const lines = LINES[kind][stakes]
     const fresh = lines.filter((line) => !recent.includes(line))
@@ -50,10 +52,17 @@ export function useAnnouncer() {
     }, IDLE_MIN_MS + Math.random() * IDLE_SPREAD_MS)
   }
 
+  function setQuiet(quiet: boolean) {
+    offMic = quiet
+    if (!quiet) return
+    clearTimeout(hold)
+    speech.value = null
+  }
+
   function interrupt() {
     say(INTERRUPTED[Math.min(interruptions, INTERRUPTED.length - 1)])
     interruptions++
   }
 
-  return { speech, cue, interrupt, schedule }
+  return { speech, cue, setQuiet, interrupt, schedule }
 }

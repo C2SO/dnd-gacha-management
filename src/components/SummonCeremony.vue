@@ -1,3 +1,10 @@
+<script lang="ts">
+import type { ScriptName } from '../utils/suspense'
+
+/** The last build-up anyone saw, so the next one is different. */
+let previousScript: ScriptName | null = null
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { Banner, Player } from '../types'
@@ -9,7 +16,8 @@ import { isHaruUrara } from '../eggs/lore'
 import { useEggs } from '../eggs/useEggs'
 import { reducedMotion, wait } from '../utils/motion'
 import { preloadPortrait } from '../utils/portrait'
-import { planBuildUp } from '../utils/suspense'
+import { pick } from '../utils/random'
+import { planBuildUp, planCard, type Beat, type CardBeat } from '../utils/suspense'
 import AssetCard from './AssetCard.vue'
 import AssetSheet from './AssetSheet.vue'
 import FiveStarSplash from './FiveStarSplash.vue'
@@ -52,37 +60,47 @@ const tally = computed(() => {
 
 /* ---------- build-up ---------- */
 
-const CLIMB_MS = reducedMotion() ? 500 : 3200
-const plan = reducedMotion() ? { purpleAt: best > 3 ? 0.6 : null, blackout: best > 4 ? 250 : 0 } : planBuildUp(best)
-/** The color on show, which knows no more than the audience does. */
+/** Decided before anything moves and without a look at the results. See utils/suspense. */
+const calm = reducedMotion()
+const plan = calm
+  ? { name: null, beats: [{ kind: 'climb', ms: 500, from: 0, to: 1, locks: true }] as Beat[], verdict: true }
+  : planBuildUp(previousScript)
+if (plan.name) previousScript = plan.name
+const cardPlans: CardBeat[][] = props.results.map(() => (calm ? [] : planCard()))
+
+/** The verdict takes as long to deliver whatever it is. */
+const VERDICT_MS = calm ? 250 : 950
+const LETDOWNS = ['…and nothing.', 'False alarm.', 'The crowd sits back down.', 'As you were, everyone.', 'Nothing. Lovely lights, though.']
+
 const glow = ref(3)
 const dark = ref(false)
+const frozen = ref(false)
+const letdown = ref('')
 const faces = ref(props.results.map(() => 1))
 const locked = ref(0)
 
 let alive = true
 let skipped = false
 let frame = 0
+const over = () => !alive || skipped
 
-function breakInto(rarity: number) {
-  glow.value = rarity
-  flash.value = { key: Date.now(), rarity }
-  shake()
-  sfx.upgrade(rarity)
+function spinDice(upTo = 0) {
+  for (let i = upTo; i < faces.value.length; i++) faces.value[i] = 1 + Math.floor(Math.random() * props.results[i].poolSize)
 }
 
-function climb(): Promise<void> {
+function climb({ ms, from, to, locks }: Extract<Beat, { kind: 'climb' }>): Promise<void> {
   const start = performance.now()
-  const lockAt = props.results.map((_, i) => CLIMB_MS * (0.25 + (0.55 * (i + 1)) / props.results.length))
+  const lockAt = locks ? props.results.map((_, i) => ms * (0.2 + (0.65 * (i + 1)) / props.results.length)) : []
   let lastSpin = 0
   let spins = 0
-  sfx.charge(CLIMB_MS / 1000)
+  sfx.charge(ms / 1000)
 
   return new Promise((resolve) => {
     const step = () => {
-      if (!alive || skipped) return resolve()
+      if (over()) return resolve()
       const elapsed = performance.now() - start
-      const progress = Math.min(1, elapsed / CLIMB_MS)
+      const share = Math.min(1, elapsed / ms)
+      const progress = from + (to - from) * share
 
       while (locked.value < lockAt.length && elapsed >= lockAt[locked.value]) {
         faces.value[locked.value] = props.results[locked.value].roll
@@ -91,34 +109,98 @@ function climb(): Promise<void> {
       }
       if (elapsed - lastSpin > 52) {
         lastSpin = elapsed
-        for (let i = locked.value; i < faces.value.length; i++) {
-          faces.value[i] = 1 + Math.floor(Math.random() * props.results[i].poolSize)
-        }
+        spinDice(locked.value)
         if (locked.value < faces.value.length && spins++ % 3 === 0) sfx.tick(progress * 20)
       }
-      if (plan.purpleAt !== null && progress >= plan.purpleAt && glow.value < 4) breakInto(4)
-      setSceneMood(chargeMood(glow.value, progress), 5)
+      setSceneMood(chargeMood(3, progress), 5)
 
-      if (progress < 1) frame = requestAnimationFrame(step)
+      if (share < 1) frame = requestAnimationFrame(step)
       else resolve()
     }
     step()
   })
 }
 
+/** Waits in small steps, so skipping never has to sit through the rest of a silence. */
+async function linger(ms: number, each?: () => void) {
+  const end = performance.now() + ms
+  while (!over() && performance.now() < end) {
+    each?.()
+    await wait(Math.min(60, Math.max(1, end - performance.now())))
+  }
+}
+
+async function perform(beat: Beat) {
+  switch (beat.kind) {
+    case 'climb':
+      return climb(beat)
+    case 'dark':
+      dark.value = true
+      sfx.hold(beat.ms / 1000, beat.hearts)
+      setSceneMood(MOODS.blackout, 16)
+      await linger(beat.ms)
+      dark.value = false
+      return
+    case 'brownout': {
+      hush('build')
+      const end = performance.now() + beat.ms
+      while (!over() && performance.now() < end) {
+        dark.value = !dark.value
+        sfx.tick(dark.value ? 0 : 12)
+        setSceneMood(dark.value ? MOODS.blackout : chargeMood(3, 0.5), 40)
+        await wait(50 + Math.random() * 130)
+      }
+      dark.value = false
+      return
+    }
+    case 'rewind':
+      sfx.rewind(beat.ms / 1000)
+      setSceneMood({ ...chargeMood(3, beat.from), speed: -7, spin: -1.4, beam: 0, dim: 0.55 }, 9)
+      return linger(beat.ms, spinDice)
+    case 'freeze':
+      hush('build', 0.04)
+      frozen.value = true
+      setSceneMood({ ...chargeMood(3, 1), speed: 0, spin: 0, dim: 0.5 }, 30)
+      await linger(beat.ms)
+      frozen.value = false
+      return
+    case 'wheel': {
+      hush('build', 0.3)
+      // Worked out from the end, so it can stop where it has to without ever changing its rhythm.
+      const COLORS = [3, 4, 5]
+      const STOPS = 13
+      const weights = Array.from({ length: STOPS }, (_, i) => 1.2 ** i)
+      const total = weights.reduce((a, b) => a + b, 0)
+      for (let i = 0; i < STOPS && !over(); i++) {
+        glow.value = COLORS[(((best - 3 - (STOPS - 1 - i)) % 3) + 3) % 3]
+        sfx.lock(i % 3)
+        setSceneMood(chargeMood(glow.value, 0.8), 30)
+        await linger((beat.ms * weights[i]) / total)
+      }
+    }
+  }
+}
+
 async function buildUp() {
-  await climb()
-  if (!alive || skipped || !plan.blackout) return
-  dark.value = true
-  sfx.hold()
-  setSceneMood(MOODS.blackout, 16)
-  await wait(plan.blackout)
-  if (!alive || skipped) return
-  dark.value = false
-  if (glow.value >= best) return
-  breakInto(best)
-  setSceneMood(chargeMood(best, 1), 16)
-  await wait(reducedMotion() ? 200 : 800)
+  for (const beat of plan.beats) {
+    await perform(beat)
+    if (over()) return
+  }
+  if (!plan.verdict) return
+  if (best > 3) {
+    glow.value = best
+    flash.value = { key: Date.now(), rarity: best }
+    shake()
+    sfx.upgrade(best)
+    setSceneMood(chargeMood(best, 1), 16)
+  } else {
+    letdown.value = pick(LETDOWNS)
+    sfx.letdown()
+    setSceneMood({ ...MOODS.blackout, dim: 0.3 }, 4)
+    // Everybody knows now, so the cards need not pretend.
+    cardPlans.fill([{ glow: 3, ms: calm ? 0 : 200 }])
+  }
+  await linger(VERDICT_MS)
 }
 
 function shake() {
@@ -130,10 +212,11 @@ function shake() {
 /* ---------- cards ---------- */
 
 let resolveSplash: (() => void) | null = null
-/** Cards that have been asked to turn and are thinking about it, with how hot each one is. */
-const heat = reactive(new Map<number, number>())
-/** Only one card at a time may hold the room's breath. */
-let tense = false
+/** Cards that have been asked to turn, and what each is pretending to be. They go one at a time. */
+const heat = reactive(new Map<number, CardBeat['glow']>())
+/** Cards that made a fuss about nothing. */
+const flops = reactive(new Set<number>())
+let line: Promise<void> = Promise.resolve()
 let revealingAll = false
 /** Assets whose personal celebration already ran, so the wrap-up does not repeat it. */
 const celebrated = new Set<number>()
@@ -144,39 +227,45 @@ const celebrated = new Set<number>()
  */
 const NATURAL_DIE = 20
 
-async function flip(index: number): Promise<void> {
-  if (flipped.has(index) || heat.has(index) || tense || splash.value !== null || crashed.value || eggs.scene.value) return
+/** Gets in line. Hammering every card at once turns them all, one after another. */
+function flip(index: number): Promise<void> {
+  if (!flipped.has(index) && !heat.has(index)) {
+    heat.set(index, 0)
+    line = line.then(() => turn(index))
+  }
+  return line
+}
+
+async function turn(index: number): Promise<void> {
+  if (eggs.scene.value) await eggs.quiet()
+  if (over()) return
   const { unit, roll, poolSize } = props.results[index]
 
-  // Every card starts out the same. The good ones keep going.
-  heat.set(index, 3)
-  sfx.tease(3)
-  await wait(reducedMotion() ? 0 : 280)
-  // Something bigger may have started on another card meanwhile, and it gets to finish.
-  while (alive && !skipped && (tense || splash.value !== null || crashed.value || eggs.scene.value)) await wait(80)
-  if (!alive || skipped) return
+  let fuss = 0
+  for (const { glow: bluff, ms } of cardPlans[index]) {
+    heat.set(index, bluff)
+    if (bluff) sfx.tease(bluff)
+    else hush('build', 0.05)
+    setSceneMood({ ...revealMood(bluff || 3), dim: bluff > 3 ? 0.5 : 0.8 }, 9)
+    await linger(ms)
+    if (over()) return
+    fuss += ms
+  }
+  hush('build', 0.05)
 
   if (roll === 1 && poolSize >= NATURAL_DIE) {
     crashed.value = true
     sfx.crash()
-    await wait(reducedMotion() ? 500 : 1150)
+    await wait(calm ? 500 : 1150)
     crashed.value = false
-    if (!alive || skipped) return
-  }
-
-  if (unit.rarity > 3) {
-    tense = true
-    for (let step = 4; step <= unit.rarity; step++) {
-      heat.set(index, step)
-      sfx.tease(step)
-      setSceneMood({ ...revealMood(step), dim: 0.45 }, 5)
-      await wait(reducedMotion() ? 120 : step === 5 ? 1100 : 800)
-      if (!alive || skipped) return
-    }
-    hush('build', 0.05)
+    if (over()) return
   }
 
   heat.delete(index)
+  if (unit.rarity === 3 && fuss > 700) {
+    flops.add(index)
+    sfx.letdown()
+  }
   flipped.add(index)
   sfx.flip(unit.rarity)
   setSceneMood(revealMood(unit.rarity), 9)
@@ -192,7 +281,6 @@ async function flip(index: number): Promise<void> {
     splash.value = index
     await new Promise<void>((resolve) => (resolveSplash = resolve))
     splash.value = null
-    tense = false
     setSceneMood(revealMood(3), 4)
   } else if (isHaruUrara(unit)) {
     await wait(700)
@@ -201,7 +289,6 @@ async function flip(index: number): Promise<void> {
     eggs.play({ id: 'first-place', unit })
     await eggs.quiet()
   }
-  tense = false
   if (flipped.size === props.results.length) void finish()
 }
 
@@ -213,7 +300,7 @@ async function advance() {
   if (revealingAll) return
   await nextTick()
   const next = nextIndex()
-  if (next >= 0 && !skipped) void flip(next)
+  if (next >= 0 && !skipped && !heat.size) void flip(next)
 }
 
 async function revealAll() {
@@ -225,8 +312,8 @@ async function revealAll() {
   }
 }
 
-async function finish(delay = 750) {
-  await wait(reducedMotion() ? 0 : delay)
+async function finish(delay = 1000) {
+  await wait(calm ? 0 : delay)
   if (!alive || phase.value === 'results') return
   phase.value = 'results'
   emit('revealed', celebrated)
@@ -236,8 +323,8 @@ async function finish(delay = 750) {
 function skip() {
   if (phase.value === 'results') return
   skipped = true
-  crashed.value = false
-  dark.value = false
+  crashed.value = dark.value = frozen.value = false
+  letdown.value = ''
   glow.value = best
   hush('build')
   resolveSplash?.()
@@ -269,12 +356,9 @@ function onKey(event: KeyboardEvent) {
 onMounted(async () => {
   addEventListener('keydown', onKey)
   document.body.classList.add('showtime')
-  const art = Promise.all(
-    props.results.flatMap((r) => [
-      preloadPortrait(r.unit, 'sm'),
-      ...(r.unit.rarity === 5 ? [preloadPortrait(r.unit, 'lg')] : []),
-    ]),
-  )
+  const art = Promise.all(props.results.map((r) => preloadPortrait(r.unit, 'sm')))
+  // The splash needs a bigger picture. Nothing waits for it, because the wait would give it away.
+  for (const r of props.results) if (r.unit.rarity === 5) void preloadPortrait(r.unit, 'lg')
   await buildUp()
   if (!alive || skipped) return
   // Hold the beam a moment longer if the art is still on its way, but never for long.
@@ -304,7 +388,7 @@ onBeforeUnmount(() => {
 
 <template>
   <OverlayShell :label="`Summon for ${player.name}`" :z="70" backdrop="clear" sticky @close="dismiss">
-    <div class="show" :class="[`is-${phase}`, { shaking, splashing: splash !== null, 'lights-out': dark }]" :data-rarity="glow">
+    <div class="show" :class="[`is-${phase}`, { shaking, splashing: splash !== null, 'lights-out': dark, frozen, flat: letdown }]" :data-rarity="glow">
       <!-- Build-up -->
       <div v-if="phase === 'charge'" class="charge">
         <p class="who" v-fit>{{ player.name }}</p>
@@ -314,7 +398,7 @@ onBeforeUnmount(() => {
             <span>of {{ r.poolSize }}</span>
           </div>
         </div>
-        <p class="on">{{ banner.name }}</p>
+        <p class="on" aria-live="polite">{{ letdown || banner.name }}</p>
       </div>
 
       <!-- Cards, then the same cards as results -->
@@ -338,14 +422,14 @@ onBeforeUnmount(() => {
         <div v-else ref="cardRow" class="cards" :class="[`n${results.length}`, { dealt }]">
           <div v-for="(r, i) in results" :key="r.unit.id" class="slot" :class="{ up: flipped.has(i) }" :style="{ '--i': i }">
             <div class="turn">
-              <button v-if="!flipped.has(i)" class="back" :class="{ heating: heat.has(i) }" :data-rarity="heat.get(i)" type="button" :aria-label="`Flip card ${i + 1}, rolled ${r.roll} of ${r.poolSize}`" @click="flip(i)">
+              <button v-if="!flipped.has(i)" class="back" :class="{ heating: heat.get(i), queued: heat.get(i) === 0 }" :data-rarity="heat.get(i) || undefined" type="button" :aria-label="`Flip card ${i + 1}, rolled ${r.roll} of ${r.poolSize}`" @click="flip(i)">
                 <svg viewBox="0 0 100 100" aria-hidden="true">
                   <path d="M50 6 88 28v44L50 94 12 72V28zM50 6 26 66h48zM26 66 12 28M74 66l14-38M26 66l24 28 24-28M12 72l14-6M88 72l-14-6" />
                 </svg>
                 <span class="face num">{{ r.roll }}</span>
                 <span class="brand">EVEN//ODDS</span>
               </button>
-              <div v-else class="front">
+              <div v-else class="front" :class="{ flop: flops.has(i) }">
                 <AssetCard :unit="r.unit" :roll="r.roll" :pool-size="r.poolSize" look="scan" stats eager @open="expanded = r" />
               </div>
             </div>
@@ -416,6 +500,26 @@ onBeforeUnmount(() => {
 
 .lights-out .charge > * {
   opacity: 0.09;
+}
+
+.frozen .charge > * {
+  filter: saturate(0.15) brightness(1.5);
+  transform: scale(1.03);
+}
+
+.flat .charge > * {
+  opacity: 0.55;
+  filter: grayscale(1);
+  transform: translateY(1.1rem) rotate(-1.2deg);
+  transition:
+    opacity 0.5s,
+    filter 0.5s,
+    transform 0.6s cubic-bezier(0.5, 0, 0.9, 0.5);
+}
+
+.flat .charge .on {
+  opacity: 1;
+  transform: none;
 }
 
 .who {
@@ -586,7 +690,11 @@ onBeforeUnmount(() => {
     0 0 46px -4px var(--cyan);
 }
 
-/* It knows what it is. It is deciding whether to tell you. */
+.back.queued {
+  opacity: 0.75;
+}
+
+/* It might be anything. It would like you to think it is something. */
 .back.heating {
   animation: tremble 0.12s linear infinite;
 }
@@ -605,7 +713,6 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 0 110px color-mix(in srgb, var(--rarity) 85%, transparent),
     0 0 110px var(--rarity);
-  transition-duration: 0.9s;
 }
 
 @keyframes tremble {
@@ -656,6 +763,26 @@ onBeforeUnmount(() => {
 
 .front > * {
   height: 100%;
+}
+
+/* All that, for this. */
+.front.flop {
+  animation: flop 0.9s both;
+}
+
+@keyframes flop {
+  0% {
+    transform: rotateY(-100deg);
+  }
+  35% {
+    transform: rotate(5deg) translateY(10px);
+  }
+  55% {
+    transform: rotate(-3deg) translateY(16px);
+  }
+  75% {
+    transform: rotate(1.5deg) translateY(12px);
+  }
 }
 
 @keyframes turn {

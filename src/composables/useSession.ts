@@ -285,15 +285,15 @@ export function useSession() {
 
   /**
    * Puts a class on a contender by hand, or takes it away with `null`. This is the DM fixing
-   * something, not a redraw, so what they held goes back in the deck unless `burn` says otherwise.
+   * something, not a redraw, so nothing burns: what they held goes back in the deck.
    * A burned class can be handed out again this way, but never one that somebody else is holding.
    */
-  function setClass(playerId: string, className: string | null, burn = false): boolean {
+  function setClass(playerId: string, className: string | null): boolean {
     const player = playerById.value.get(playerId)
     if (!player || player.className === className) return false
     if (className && (!state.settings.classes.includes(className) || state.players.some((p) => p.className === className))) return false
 
-    state.dealtClasses = state.dealtClasses.filter((c) => c !== className && (burn || c !== player.className))
+    state.dealtClasses = state.dealtClasses.filter((c) => c !== className && c !== player.className)
     if (className) state.dealtClasses.push(className)
     player.className = className
     return true
