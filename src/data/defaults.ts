@@ -22,13 +22,13 @@ export const DND_CLASSES = [
 ]
 
 /**
- * Broadcast slots the sponsors buy into. Under Even Odds they carry no weighting — a banner
- * is just which slate of assets is on offer. Names are editable in the Session tab.
+ * The pools assets are drawn from. Under Even Odds they carry no weighting: a banner is just
+ * which assets are on offer together. Names are editable in the Session tab.
  */
 export const DEFAULT_BANNERS: Banner[] = [
-  { id: 1, name: 'Opening Slate' },
-  { id: 2, name: 'Prime Slot' },
-  { id: 3, name: 'Headline Slot' },
+  { id: 1, name: 'Opening Act' },
+  { id: 2, name: 'Prime Time' },
+  { id: 3, name: 'Main Event' },
 ]
 
 export const DEFAULT_PLAYER_COUNT = 4
@@ -38,16 +38,35 @@ export function createPlayer(name: string) {
   return { id: createId('contender'), name, className: null }
 }
 
-/** Sponsor spots shown in the footer ticker. Pure flavor. */
+/** Sponsor spots shown in the ticker. Pure flavor. */
 export const SPONSOR_SLOGANS = [
-  'EVEN ODDS™ — every asset equally likely. Audited by the Thunderdome Commission.',
-  'No weighting. No favorites. No thumb on the scale. Just the die.',
-  'Your sponsor thanks you for your continued participation.',
-  'One die, one face per asset. Simple enough for the cheap seats.',
-  'Ask your sponsor about post-match survivorship coverage.',
-  'The Thunderdome: where everyone gets a fair shot at getting hit.',
+  'Even Odds: every asset equally likely. Audited by the Thunderdome Commission, who are fine.',
+  'Your sponsor thanks you for your continued participation, however brief.',
+  'One die, one face per asset. No thumb on the scale. The thumb was lost in season 12.',
+  'Ask your sponsor about post-match survivorship coverage. Then ask again. They heard you.',
+  'The Thunderdome, where everyone gets a fair shot at getting shot.',
   'Brand visibility you can bleed for.',
+  'Front row seats now include a poncho.',
+  'Last season had no survivors. This season has parking.',
+  'Contender merchandise ships same day. Contenders ship in several.',
+  'Remember to like and subscribe. The contenders would, if they could.',
 ]
+
+/** Midnight to 5am, local time. Nobody is moderating the ad slot. */
+export const LATE_NIGHT_SLOGANS = [
+  'Still awake? So is the thing under the arena floor.',
+  'Lonely? The Thunderdome is hiring. The Thunderdome is always hiring.',
+  'Gently used armor, one previous owner, one hole.',
+  'It is late. The odds are still even. Go to bed.',
+  'We buy teeth. No questions, some questions about the teeth.',
+  'This ad was paid for by the estate of the last person who booked this ad.',
+  'Hot single-use contenders in your area.',
+  'If you can hear the crowd right now, there is no show on at this hour.',
+]
+
+export function isLateNight(now = new Date()): boolean {
+  return now.getHours() < 5
+}
 
 export function buildDefaultSession(): SessionFile {
   return {
@@ -70,5 +89,5 @@ export function buildDefaultSession(): SessionFile {
  * CSV that introduces "Banner 4" does not silently hide its assets.
  */
 export function bannerFallback(id: number): Banner {
-  return { id, name: `Slot ${id}` }
+  return { id, name: `Banner ${id}` }
 }

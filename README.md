@@ -1,47 +1,74 @@
-# EVEN ODDS — Thunderdome draw terminal
+# EVEN//ODDS, live from the Thunderdome
 
-A front-end-only Vue 3 app for running a cyberpunk D&D one-shot at the Thunderdome. Contenders
-draft classes, corporate sponsors supply the summons, and the ledger records who drew what. No
-server, no database, no accounts — the whole session lives in the browser and travels as a
-single JSON file.
+A front-end-only Vue 3 app for running a cyberpunk D&D one-shot. Contenders are dealt classes,
+corporate sponsors supply the assets they fight beside, and the ledger records who drew what,
+staged as the broadcast of a blood sport that some seasons nobody survives. No server, no database,
+no accounts: the whole session lives in the browser and travels as a single JSON file.
 
-**This season's rule is Even Odds:** a draw is one die with a single face per asset still in the
-slot. Every asset is exactly as likely as any other, and rarity is descriptive only. There is
+**This season's rule is Even Odds:** a draw is one die with a single face per asset still on the
+banner. Every asset is exactly as likely as any other, and rarity is descriptive only. There is
 nothing to weight and nothing to configure.
 
 **Live site:** https://c2so.github.io/dnd-gacha-management/
 
+The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
+
 ## What it does
 
-- **Draft** — classes are dealt from a deck. Redrawing burns the class you were holding and
-  deals the next one, so a class is never dealt twice and nobody gets to pick. The Draft screen
-  tracks how many are left and which have been burned.
-- **Summon** — pick a contender, a broadcast slot, and 1–5 draws. Each draw rolls a die with one
-  face per remaining asset, so a 5★ is no rarer to draw than a 3★. Anything drawn leaves the slot
-  **for the whole arena**, so no asset is ever sponsored twice. Results land as compact cards that
-  fit a full batch of five on one laptop screen — click any card, or hit *Full stat blocks*, for
-  the complete sheet. A 5★ gets its own reveal.
-- **Codex** — every asset on file, filterable by sponsor, slot, rarity, role and status, showing
-  what is still up for draw and who holds the rest.
-- **Ledger** — the full draw history, chronologically or grouped per contender.
-- **Session** — export/import the save file, re-import `characters.csv`, rename slots, reset.
+- **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
+  the next one, so a class is never dealt twice and nobody gets to pick. The deck at the bottom
+  shows where every class went. Contenders can be marked dead here, and revived.
+- **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per
+  remaining asset, so a 5★ is no rarer to draw than a 3★. Anything drawn leaves the banner **for
+  everyone**. The dice roll and are saved first; then comes the build-up, face-down cards to flip,
+  and a splash for each 5★. *Skip* and *Reveal all* are always there.
+- **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Assets
+  still up for draw are blueprints; claimed ones are in color.
+- **Ledger**: each contender's team as cards, or the full draw log in order.
+- **Session**: export and import the save file, re-import `characters.csv`, rename banners, reset.
 
-There is no pity system, no reroll card, no rarity weighting, and no auto-rolled HP — HP comes
-from the CSV.
+It works on phones and desktops. Players can follow along by opening your exported file on their
+own device: use *Import session JSON*, or drop the file anywhere on the page. It opens on the teams,
+and asks first if it would replace draws already recorded there. What they do in their copy never
+touches yours.
+
+There is no pity system, no reroll card, no rarity weighting, and no auto-rolled HP. HP comes from
+the CSV.
+
+### What the build-up tells you
+
+The color of the build-up is the best rarity in the summon, decided after the dice have landed.
+Sometimes it starts low and breaks upward. It never does the reverse: gold always pays out.
+
+### Sound and motion
+
+All sound is synthesized in the browser; the speaker button in the header mutes it and remembers.
+The arena is WebGL and scales itself down on slow machines. With *reduce motion* turned on in the
+operating system it holds still, and without WebGL2 it falls back to a flat grid. Everything stays
+usable either way.
+
+### The announcer
+
+Everything the announcer says lives in [`src/data/announcer.ts`](src/data/announcer.ts), grouped by
+what just happened and how far into the session the table is. Edit it freely; nothing else depends
+on the wording.
+
+There are also things hidden in the show. [docs/EASTER_EGGS.md](docs/EASTER_EGGS.md) lists them all,
+so players should stay out of it.
 
 ### Classes are a deck, not a hat
 
 There are 12 classes and they are dealt, not drawn-and-replaced. Four contenders leave 8 in the
-deck; every redraw spends one more. A burned class is gone for the rest of the session — it is
+deck; every redraw spends one more. A burned class is gone for the rest of the session; it stays
 listed on the Draft screen with a strikethrough so you can see where the deck went. *Clear
 classes* shuffles everything back together and starts the draft over.
 
 ### A note on rarity
 
 Rarity never changes a draw's probability. It does still shape what you see overall, because the
-slots hold different mixes: slot 1 is 17/9/4 across 3★/4★/5★ while slot 3 is 12/10/8. Drawing
-from slot 3 yields more 5★s simply because more of them are in the bowl — not because the die is
-tilted. The summon console shows both the flat per-asset odds and the current mix.
+banners hold different mixes: banner 1 is 17/9/4 across 3★/4★/5★ while banner 3 is 12/10/8. Drawing
+from banner 3 yields more 5★s simply because more of them are in the bowl, not because the die is
+tilted. The Summon screen shows the flat per-asset odds and the current mix, one cell per face.
 
 
 ## Character data
@@ -81,7 +108,7 @@ optional and renders only when present.
 | `Name` | Display name. |
 | `Game` | Source franchise — shown in-app as the character's corporate sponsor. |
 | `Type` | DPS / Support / Tank — free text, used for filtering. |
-| `Banner` | Which broadcast slot the asset can be drawn from. |
+| `Banner` | Which banner the asset can be drawn from. |
 | `Rarity` | `3`, `4` or `5`. Shown on the card; has no effect on draw probability. |
 | `HP`, `HPFormula` | Fixed HP value plus the formula shown beneath it (e.g. `6d8+8`). |
 | `AC`, `AttackBonus`, `Speed` | Shown in the stat strip. |
@@ -91,7 +118,7 @@ optional and renders only when present.
 | `SaveSTR` … `SaveCHA` | Per-ability modifiers for the save row. |
 | `SaveProficient` | Proficient abilities, separated by `;`, `/`, `,` or `and`. |
 | `Attack`, `BaselineName`, `BaselineText`, `Healing`, `Special`, `CapstoneType`, `CapstoneText` | Ability blocks. Empty ones are hidden. |
-| `ImageURL` | Portrait. If the image fails to load, a monogram is shown instead. |
+| `ImageURL` | Portrait. Fandom and Azur Lane wiki links are fetched at a sensible size automatically. If the image fails to load, a monogram is shown instead. |
 
 Unrecognized columns are ignored (with a note), so extra columns for your own notes are safe.
 
@@ -101,10 +128,10 @@ is what Excel usually writes. It also repairs the classic double-encoding artifa
 
 ## The save file
 
-*Export session JSON* writes one file containing the catalog, contenders, slots, settings and the
+*Export session JSON* writes one file containing the catalog, contenders, banners, settings and the
 complete ledger, so importing it elsewhere restores the session exactly. The app also autosaves
-to `localStorage` after every change; the chip in the header shows the last write. In a browser
-where storage is blocked the chip warns that only exports will persist.
+to `localStorage` after every change; the footer shows the last write. In a browser
+where storage is blocked it warns that only exports will persist.
 
 ```jsonc
 {
@@ -113,10 +140,13 @@ where storage is blocked the chip warns that only exports will persist.
   "savedAt": "2026-07-25T21:00:00.000Z",
   "settings": {
     "classes": ["Barbarian", "..."],
-    "banners": [{ "id": 1, "name": "Opening Slate" }]   // name only — nothing to weight
+    "banners": [{ "id": 1, "name": "Opening Act" }]   // name only, nothing to weight
   },
   "catalog": [{ "id": 1, "name": "Rawiyah", "bannerId": 1, "rarity": 3, "...": "..." }],
-  "players": [{ "id": "contender-…", "name": "Contender 1", "className": "Rogue" }],
+  "players": [
+    { "id": "contender-…", "name": "Contender 1", "className": "Rogue" },
+    { "id": "contender-…", "name": "Contender 2", "className": "Monk", "fallen": true }   // only present once dead
+  ],
   "dealtClasses": ["Rogue", "Monk"],   // dealt, including classes since burned by a redraw
   "draws": [
     {
@@ -174,11 +204,18 @@ or the assets will 404.
 ## Project layout
 
 ```
-data/characters.csv          source of truth for characters
-scripts/build-catalog.mjs    CSV -> src/data/catalog.generated.json, fails loudly on bad data
-src/data/parseCatalog.ts     the parser, shared by the build script and the in-app CSV import
-src/utils/drawEngine.ts      pure draw logic (d100, tiers, global no-duplicates)
-src/composables/useSession.ts    reactive session state + localStorage autosave
-src/composables/useSessionFile.ts JSON export/import, CSV import
-src/components/              one component per tab, plus UnitCard
+data/characters.csv            source of truth for assets
+scripts/build-catalog.mjs      CSV -> src/data/catalog.generated.json, fails loudly on bad data
+src/data/parseCatalog.ts       the parser, shared by the build script and the in-app CSV import
+src/data/portraitFocus.ts      where each portrait's face is, so crops and reticles can find it
+src/data/announcer.ts          everything the announcer says
+src/utils/drawEngine.ts        pure draw logic (one die, one face per asset, no duplicates)
+src/composables/useSession.ts  reactive session state + localStorage autosave
+src/composables/useImport.ts   opening saves and CSVs, picked or dropped
+src/arena/                     the WebGL backdrop: grid, dome, crowd, trails, particles
+src/audio/sfx.ts               every sound, synthesized
+src/components/                one view per section, plus the summon ceremony and shared cards
+src/eggs/                      spoilers
 ```
+
+New art needs no entry in `portraitFocus.ts`: anything not listed gets a plain top-aligned crop.

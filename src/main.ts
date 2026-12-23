@@ -1,15 +1,14 @@
 import { createApp } from 'vue'
 
-// Latin subsets only — the full packages also ship Devanagari/Cyrillic the terminal never uses.
-import '@fontsource/orbitron/latin-500.css'
-import '@fontsource/orbitron/latin-700.css'
-import '@fontsource/rajdhani/latin-400.css'
-import '@fontsource/rajdhani/latin-500.css'
-import '@fontsource/rajdhani/latin-600.css'
-import '@fontsource/jetbrains-mono/latin-400.css'
+import '@fontsource-variable/tektur/index.css'
+// Latin subsets only: the full packages also ship Thai and Cyrillic the show never uses.
+import '@fontsource/chakra-petch/latin-500.css'
+import '@fontsource/chakra-petch/latin-600.css'
+import '@fontsource/chakra-petch/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import './styles/theme.css'
 
 import App from './App.vue'
+import { vFit } from './utils/fit'
 
-createApp(App).mount('#app')
+createApp(App).directive('fit', vFit).mount('#app')

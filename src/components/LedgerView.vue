@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useSession } from '../composables/useSession'
-import type { Draw } from '../types'
+import type { Draw, Unit } from '../types'
+import { synergiesIn } from '../eggs/lore'
+import AssetCard from './AssetCard.vue'
+import ClassGlyph from './ClassGlyph.vue'
+import UnitDetailModal from './UnitDetailModal.vue'
+import VitalLine from './VitalLine.vue'
 
 const session = useSession()
 const { state } = session
 
-const grouped = ref(false)
+/** Teams first: this is where someone opening another person's save lands. */
+const view = ref<'teams' | 'log'>('teams')
+const opened = ref<{ unit: Unit; draw: Draw; holder: string } | null>(null)
 
 const rows = computed(() =>
   [...state.draws].sort((a, b) => b.seq - a.seq).map(decorate),
@@ -33,7 +40,8 @@ const byPlayer = computed(() =>
     const draws = (session.drawsByPlayer.value.get(player.id) ?? []).map(decorate)
     const counts: Record<number, number> = { 3: 0, 4: 0, 5: 0 }
     for (const row of draws) counts[row.rarity] = (counts[row.rarity] ?? 0) + 1
-    return { player, draws, counts }
+    const synergies = synergiesIn(draws.flatMap((row) => row.unit ?? []))
+    return { player, draws, counts, synergies }
   }),
 )
 
@@ -45,29 +53,63 @@ const totals = computed(() => {
 </script>
 
 <template>
-  <section>
-    <header class="head">
+  <section class="page">
+    <header class="page-head">
       <div>
-        <h2 class="section-title">Ledger</h2>
-        <p class="section-sub">
-          Every draw this session, in order. A sponsored asset never returns to the pool.
-        </p>
+        <h1 class="page-title">Ledger</h1>
+        <p class="page-sub">Who holds what, and every draw that got them there. A drawn asset never returns to the pool.</p>
       </div>
       <div class="right">
-        <div class="totals mono">
-          <span class="r5">{{ totals[5] }}×5★</span>
-          <span class="r4">{{ totals[4] }}×4★</span>
-          <span class="r3">{{ totals[3] }}×3★</span>
+        <p class="tally">
+          <span v-for="r in [5, 4, 3]" :key="r" :data-rarity="r"><b class="num">{{ totals[r] }}</b> {{ r }}★</span>
+        </p>
+        <div class="switch" role="group" aria-label="View">
+          <button type="button" :aria-pressed="view === 'teams'" @click="view = 'teams'">Teams</button>
+          <button type="button" :aria-pressed="view === 'log'" @click="view = 'log'">Draw log</button>
         </div>
-        <button class="btn btn-sm" type="button" @click="grouped = !grouped">
-          {{ grouped ? 'Show chronological' : 'Group by contender' }}
-        </button>
       </div>
     </header>
 
-    <p v-if="!state.draws.length" class="empty label">No sponsors have drawn yet.</p>
+    <div v-if="view === 'teams'" class="teams">
+      <article v-for="(group, i) in byPlayer" :key="group.player.id" class="team" :class="{ fallen: group.player.fallen }">
+        <header>
+          <ClassGlyph class="glyph" :name="group.player.className" />
+          <div class="who">
+            <h2>{{ group.player.name || 'Unnamed' }}</h2>
+            <p>
+              {{ group.player.className || 'No class drawn' }}
+              <strong v-if="group.player.fallen">Killed in action</strong>
+            </p>
+          </div>
+          <VitalLine class="vital" :fallen="group.player.fallen" :offset="i" />
+          <p class="tally">
+            <span v-for="r in [5, 4, 3]" v-show="group.counts[r]" :key="r" :data-rarity="r"><b class="num">{{ group.counts[r] }}</b> {{ r }}★</span>
+          </p>
+        </header>
 
-    <div v-else-if="!grouped" class="scroll-x panel">
+        <p v-for="{ synergy } in group.synergies" :key="synergy.id" class="synergy">{{ synergy.title }}</p>
+
+        <div v-if="group.draws.length" class="cards">
+          <template v-for="row in group.draws" :key="row.draw.seq">
+            <AssetCard
+              v-if="row.unit"
+              :unit="row.unit"
+              :roll="row.draw.roll || null"
+              :pool-size="row.draw.poolSize || null"
+              :note="row.unit.retired ? 'Retired' : ''"
+              stats
+              @open="opened = { unit: row.unit, draw: row.draw, holder: row.playerName }"
+            />
+            <div v-else class="missing panel">{{ row.name }} is not in this catalog</div>
+          </template>
+        </div>
+        <p v-else class="none">Fighting alone. No draws yet.</p>
+      </article>
+    </div>
+
+    <p v-else-if="!state.draws.length" class="none">Nobody has drawn yet.</p>
+
+    <div v-else class="log panel">
       <table>
         <thead>
           <tr>
@@ -76,189 +118,212 @@ const totals = computed(() => {
             <th>Asset</th>
             <th>Rarity</th>
             <th>Role</th>
-            <th>Slot</th>
-            <th>Draw</th>
+            <th>Banner</th>
+            <th>Rolled</th>
             <th>Time</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.draw.seq">
-            <td class="mono dim">{{ row.draw.seq }}</td>
+          <tr v-for="row in rows" :key="row.draw.seq" :data-rarity="row.rarity">
+            <td class="num dim">{{ row.draw.seq }}</td>
             <td>{{ row.playerName }}</td>
             <td>
-              {{ row.name }}
-              <span v-if="row.game" class="sub label">{{ row.game }}</span>
+              <button v-if="row.unit" type="button" class="link" @click="opened = { unit: row.unit, draw: row.draw, holder: row.playerName }">{{ row.name }}</button>
+              <template v-else>{{ row.name }}</template>
+              <span class="dim">{{ row.game }}</span>
             </td>
-            <td class="mono" :class="`r${row.rarity}`">{{ '★'.repeat(row.rarity) }}</td>
+            <td class="rarity">{{ row.rarity ? `${row.rarity}★` : '' }}</td>
             <td class="dim">{{ row.role }}</td>
-            <td class="mono">{{ row.draw.bannerId }}</td>
-            <td class="mono">
-              {{ row.draw.roll }}
-              <span v-if="row.draw.poolSize" class="sub label">of {{ row.draw.poolSize }}</span>
-            </td>
-            <td class="mono dim">{{ row.time }}</td>
+            <td class="num">{{ row.draw.bannerId }}</td>
+            <td class="num">{{ row.draw.roll }}<span v-if="row.draw.poolSize" class="dim"> of {{ row.draw.poolSize }}</span></td>
+            <td class="dim time">{{ row.time }}</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <div v-else class="groups">
-      <article v-for="group in byPlayer" :key="group.player.id" class="group panel">
-        <header>
-          <h3>{{ group.player.name }}</h3>
-          <span class="label">{{ group.player.className || 'No class drawn' }}</span>
-          <span class="tally mono">
-            <span class="r5">{{ group.counts[5] }}×5★</span>
-            <span class="r4">{{ group.counts[4] }}×4★</span>
-            <span class="r3">{{ group.counts[3] }}×3★</span>
-          </span>
-        </header>
-        <ul v-if="group.draws.length">
-          <li v-for="row in group.draws" :key="row.draw.seq">
-            <span class="mono seq">{{ row.draw.seq }}</span>
-            <span class="who">{{ row.name }}</span>
-            <span class="mono" :class="`r${row.rarity}`">{{ '★'.repeat(row.rarity) }}</span>
-            <span class="label dim">
-              Slot {{ row.draw.bannerId }} · rolled {{ row.draw.roll }}<template v-if="row.draw.poolSize"> of {{ row.draw.poolSize }}</template>
-            </span>
-          </li>
-        </ul>
-        <p v-else class="label dim none">No draws yet.</p>
-      </article>
-    </div>
+    <UnitDetailModal
+      v-if="opened"
+      :unit="opened.unit"
+      :roll="opened.draw.roll || null"
+      :pool-size="opened.draw.poolSize || null"
+      :claimed-by="opened.holder"
+      @close="opened = null"
+    />
   </section>
 </template>
 
 <style scoped>
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-  margin-bottom: var(--sp-4);
-}
-
 .right {
   display: flex;
-  align-items: center;
-  gap: var(--sp-3);
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
 }
 
-.totals {
+.tally {
   display: flex;
-  gap: var(--sp-3);
-  font-size: 0.85rem;
+  gap: var(--sp-4);
+  color: var(--text-dim);
+}
+
+.tally b {
+  font-size: 1.5rem;
+  color: var(--rarity);
+}
+
+.switch {
+  display: flex;
+  border: 1px solid var(--cyan);
+}
+
+.switch button {
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--cyan);
+}
+
+.switch [aria-pressed='true'] {
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.teams {
+  display: grid;
+  gap: var(--sp-6);
+}
+
+.team > header {
+  display: grid;
+  grid-template-columns: auto auto minmax(2rem, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line-bright);
+}
+
+.glyph {
+  width: 3.75rem;
+  color: var(--cyan);
+}
+
+.who h2 {
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.who p {
+  margin-top: 0.25rem;
+  color: var(--text-dim);
+}
+
+.who strong {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  color: var(--white);
+  background: var(--red);
+}
+
+.fallen .glyph {
+  color: var(--red);
+}
+
+.fallen .cards {
+  filter: saturate(0.35);
+}
+
+.synergy {
+  display: inline-block;
+  margin: 0 0.5rem var(--sp-3) 0;
+  padding: 0.2rem 0.7rem;
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--void);
+  background: var(--yellow);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 44%), 1fr));
+  gap: var(--sp-4);
+}
+
+.missing {
+  padding: var(--sp-4);
+  color: var(--text-dim);
+}
+
+.none {
+  padding: var(--sp-4) 0;
+  font-size: 1.1rem;
+  color: var(--text-dim);
+}
+
+.log {
+  overflow-x: auto;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.92rem;
-  min-width: 44rem;
+}
+
+th,
+td {
+  padding: 0.65rem 0.9rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
 }
 
 th {
-  font-family: var(--mono);
-  font-size: 0.6rem;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-  text-align: left;
-  padding: 0.7rem 0.8rem;
-  border-bottom: 1px solid var(--line-bright);
+  font-weight: 600;
+  color: var(--cyan);
   white-space: nowrap;
 }
 
-td {
-  padding: 0.6rem 0.8rem;
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
+tbody tr:hover {
+  background: var(--plate-lit);
 }
 
-tbody tr:hover td {
-  background: var(--bg-raised);
+.link {
+  margin-right: 0.6rem;
+  font-weight: 600;
 }
 
-.sub {
-  display: block;
-  color: var(--text-faint);
-  letter-spacing: 0.1em;
+.link:hover {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+
+.rarity {
+  font-family: var(--display);
+  font-weight: 800;
+  color: var(--rarity);
 }
 
 .dim {
   color: var(--text-dim);
 }
 
-.groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  gap: var(--sp-4);
+.time {
+  white-space: nowrap;
 }
 
-.group {
-  padding: var(--sp-4);
-}
-
-.group header {
-  display: grid;
-  gap: 0.2rem;
-  padding-bottom: var(--sp-3);
-  border-bottom: 1px solid var(--line);
-  margin-bottom: var(--sp-3);
-}
-
-.group h3 {
-  font-family: var(--display);
-  font-size: 0.95rem;
-  letter-spacing: 0.06em;
-}
-
-.tally {
-  display: flex;
-  gap: var(--sp-3);
-  font-size: 0.72rem;
-  margin-top: 0.3rem;
-}
-
-.group ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.group li {
-  display: grid;
-  grid-template-columns: 2rem 1fr auto;
-  gap: 0.5rem;
-  align-items: baseline;
-  font-size: 0.9rem;
-}
-
-.group li .label {
-  grid-column: 2 / -1;
-}
-
-.seq {
-  color: var(--text-faint);
-  font-size: 0.7rem;
-}
-
-.who {
-  overflow-wrap: anywhere;
-}
-
-.none {
-  color: var(--text-faint);
-}
-
-.empty {
-  border: 1px dashed var(--line-bright);
-  padding: 3rem;
-  text-align: center;
+@media (max-width: 860px) {
+  .team > header {
+    grid-template-columns: auto 1fr;
+  }
+  .team .vital {
+    display: none;
+  }
+  .team .tally {
+    grid-column: 1 / -1;
+  }
+  .cards {
+    gap: 0.6rem;
+  }
 }
 </style>

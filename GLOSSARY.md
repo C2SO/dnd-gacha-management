@@ -16,6 +16,11 @@ _Avoid_: Terminal, arena
 A person competing in the **Thunderdome**, played by someone at the table.
 _Avoid_: Player, user
 
+**Fallen**:
+Said of a **Contender** who has died. It is a mark on the record only: they keep their class and
+**Assets**, and can still **Summon**.
+_Avoid_: Eliminated, removed
+
 **Announcer**:
 The voice of the **Thunderdome** broadcast, who speaks to **Contenders** and spectators alike.
 _Avoid_: Host, mascot

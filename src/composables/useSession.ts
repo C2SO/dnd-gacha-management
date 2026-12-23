@@ -118,6 +118,7 @@ export function migrate(input: SessionFile): SessionFile {
       id: p.id ?? createPlayer(p.name ?? 'Contender').id,
       name: p.name ?? 'Contender',
       className: p.className ?? null,
+      ...(p.fallen ? { fallen: true } : {}),
     })),
     // v1 draws carried `tier`/`shiftedFrom` from the old weighted d100 and no `poolSize`;
     // rarity now comes from the catalog, and a missing pool size just reads as unknown.
@@ -207,6 +208,13 @@ export function useSession() {
   function renamePlayer(playerId: string, name: string) {
     const player = playerById.value.get(playerId)
     if (player) player.name = name
+  }
+
+  function toggleFallen(playerId: string) {
+    const player = playerById.value.get(playerId)
+    if (!player) return
+    if (player.fallen) delete player.fallen
+    else player.fallen = true
   }
 
   /**
@@ -301,9 +309,10 @@ export function useSession() {
     assign(migrate(next))
   }
 
-  /** Wipes classes and draws but keeps the roster and catalog. */
+  /** Wipes classes, draws and deaths but keeps the roster and catalog. */
   function resetSession() {
     clearClasses()
+    for (const player of state.players) delete player.fallen
     state.draws = []
   }
 
@@ -325,6 +334,7 @@ export function useSession() {
     canRemovePlayer,
     removePlayer,
     renamePlayer,
+    toggleFallen,
     drawClass,
     drawAllUnassignedClasses,
     clearClasses,

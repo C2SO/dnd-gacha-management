@@ -4,31 +4,20 @@ import { useSession } from '../composables/useSession'
 
 const { saveState, lastSavedAt, storageMode } = useSession()
 
-const clock = computed(() => {
-  if (!lastSavedAt.value) return ''
-  return new Date(lastSavedAt.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-})
+const clock = computed(() =>
+  lastSavedAt.value ? new Date(lastSavedAt.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+)
 
 const status = computed(() => {
-  if (storageMode.value === 'memory') {
-    return { tone: 'warn', text: 'Not persisting — export your session' }
-  }
-  switch (saveState.value) {
-    case 'saving':
-      return { tone: 'busy', text: 'Writing…' }
-    case 'saved':
-      return { tone: 'ok', text: `Autosaved ${clock.value}` }
-    default:
-      return { tone: 'ok', text: 'Autosave armed' }
-  }
+  if (storageMode.value === 'memory') return { tone: 'warn', text: 'Not saving, export your session' }
+  if (saveState.value === 'saving') return { tone: 'busy', text: 'Saving…' }
+  if (saveState.value === 'saved') return { tone: 'ok', text: `Saved ${clock.value}` }
+  return { tone: 'ok', text: 'Autosave on' }
 })
 </script>
 
 <template>
-  <div class="chip" :class="status.tone" role="status">
-    <span class="dot" aria-hidden="true"></span>
-    {{ status.text }}
-  </div>
+  <span class="chip" :class="status.tone" role="status"><i aria-hidden="true"></i>{{ status.text }}</span>
 </template>
 
 <style scoped>
@@ -36,44 +25,26 @@ const status = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-family: var(--mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 0.95rem;
   color: var(--text-dim);
-  border: 1px solid var(--line-bright);
-  padding: 0.4rem 0.7rem;
   white-space: nowrap;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  background: currentColor;
+i {
+  width: 0.55rem;
+  height: 0.55rem;
+  background: var(--ok);
 }
 
-.ok {
-  color: var(--ok);
-  border-color: rgba(38, 224, 165, 0.35);
-}
-
-.busy {
-  color: var(--cyan);
-  border-color: rgba(0, 229, 255, 0.35);
+.busy i {
+  background: var(--cyan);
 }
 
 .warn {
   color: var(--warn);
-  border-color: rgba(255, 177, 0, 0.4);
 }
 
-.busy .dot {
-  animation: pulse 0.9s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.25;
-  }
+.warn i {
+  background: var(--warn);
 }
 </style>

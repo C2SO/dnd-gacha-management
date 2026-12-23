@@ -55,3 +55,9 @@ export function abilityBlocks(unit: Unit): AbilityBlock[] {
 export function monogramFor(unit: Unit): string {
   return unit.name.trim().charAt(0).toUpperCase() || '?'
 }
+
+/** "Oguri Cap (Starlight Beat)" is a name and an outfit; big type only has room for the name. */
+export function splitName(name: string): { base: string; epithet: string } {
+  const match = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(name.trim())
+  return match ? { base: match[1], epithet: match[2] } : { base: name.trim(), epithet: '' }
+}

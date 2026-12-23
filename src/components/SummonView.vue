@@ -1,26 +1,29 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import UnitCard from './UnitCard.vue'
-import ResultCard from './ResultCard.vue'
-import LegendaryFlash from './LegendaryFlash.vue'
-import UnitDetailModal from './UnitDetailModal.vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import type { Banner, Player, Unit } from '../types'
 import { useSession } from '../composables/useSession'
+import { useAnnouncer } from '../composables/useAnnouncer'
 import { MAX_PULLS, type DrawResult } from '../utils/drawEngine'
+import { sfx } from '../audio/sfx'
+import { isHaruUrara, isUma, synergiesIn } from '../eggs/lore'
+import PityAndGems from '../eggs/PityAndGems.vue'
+import { useEggs } from '../eggs/useEggs'
+import HeroStage from './HeroStage.vue'
+import PoolMeter from './PoolMeter.vue'
+import Portrait from './Portrait.vue'
+import SummonCeremony from './SummonCeremony.vue'
+import VitalLine from './VitalLine.vue'
 
 const session = useSession()
 const { state } = session
+const eggs = useEggs()
+const announcer = useAnnouncer()
 
 const playerId = ref(state.players[0]?.id ?? '')
 const bannerId = ref(session.banners.value[0]?.id ?? 1)
 const pullCount = ref(1)
-const results = ref<DrawResult[]>([])
-const notes = ref<string[]>([])
-/** Compact by default so a full batch fits on a laptop screen without scrolling. */
-const detailed = ref(false)
-const expanded = ref<DrawResult | null>(null)
-const flash = ref<{ key: number; names: string[] } | null>(null)
 
-// Keep the selects pointing at something real after an import or a roster edit.
+// Keep the choices pointing at something real after an import or a roster edit.
 watch(
   () => state.players.map((p) => p.id).join(),
   () => {
@@ -38,346 +41,610 @@ watch(
   { immediate: true },
 )
 
-const banner = computed(() => session.banners.value.find((b) => b.id === bannerId.value))
-const stock = computed(() => session.stockFor(bannerId.value))
-const remaining = computed(() => session.remainingOn(bannerId.value))
 const player = computed(() => state.players.find((p) => p.id === playerId.value))
-
-/** Every asset is equally likely, so the chance of any one of them is simply 1/pool. */
-const perAssetOdds = computed(() =>
-  remaining.value ? `1 in ${remaining.value} · ${(100 / remaining.value).toFixed(1)}% each` : '—',
-)
-
+const banner = computed(() => session.banners.value.find((b) => b.id === bannerId.value))
+const remaining = computed(() => session.remainingOn(bannerId.value))
 const canSummon = computed(() => !!player.value && !!banner.value && remaining.value > 0)
 
-const tally = computed(() => {
-  const counts: Record<number, number> = { 3: 0, 4: 0, 5: 0 }
-  for (const r of results.value) counts[r.unit.rarity]++
-  return counts
-})
+/** The best assets still on a banner, falling back to whoever was on it once it sells out. */
+function castOf(id: number): Unit[] {
+  const pool = state.catalog.filter((u) => u.bannerId === id && !u.retired)
+  const left = pool.filter((u) => !session.takenUnitIds.value.has(u.id))
+  const top = (units: Unit[]) => {
+    const best = Math.max(0, ...units.map((u) => u.rarity))
+    return units.filter((u) => u.rarity === best)
+  }
+  return top(left.length ? left : pool)
+}
+const cast = computed(() => castOf(bannerId.value))
+const faces = computed(() => new Map(session.banners.value.map((b) => [b.id, castOf(b.id)[0]])))
+
+interface Show {
+  key: number
+  results: DrawResult[]
+  player: Player
+  banner: Banner
+  requested: number
+  exhausted: boolean
+  /** Synergies the team already had, so only new ones are announced. */
+  known: Set<string>
+}
+const show = shallowRef<Show | null>(null)
+
+const teamOf = (id: string) =>
+  (session.drawsByPlayer.value.get(id) ?? []).flatMap((d) => session.unitById.value.get(d.unitId) ?? [])
+
+function pick(change: () => void) {
+  sfx.select()
+  change()
+}
 
 function summon() {
-  if (!canSummon.value) return
-
+  if (!canSummon.value || !player.value || !banner.value) return sfx.deny()
+  const known = new Set(synergiesIn(teamOf(playerId.value)).map((s) => s.synergy.id))
+  // The draw is rolled and recorded here, before a single particle moves.
   const outcome = session.summon(playerId.value, bannerId.value, pullCount.value)
-  results.value = outcome.results
-  notes.value = []
-  expanded.value = null
-
-  const legendaries = outcome.results.filter((r) => r.unit.rarity === 5)
-  if (legendaries.length) {
-    flash.value = { key: Date.now(), names: legendaries.map((r) => r.unit.name) }
+  if (!outcome.results.length) return
+  show.value = {
+    key: Date.now(),
+    results: outcome.results,
+    player: player.value,
+    banner: banner.value,
+    requested: pullCount.value,
+    exhausted: outcome.exhausted,
+    known,
   }
+}
 
-  if (outcome.exhausted) {
-    notes.value.push(
-      outcome.results.length
-        ? `Slot ran dry after ${outcome.results.length} of ${pullCount.value} draws.`
-        : 'That slot is sold out — nothing left to summon.',
-    )
+/** Every card is face up: time for whatever this particular summon has earned. */
+function onRevealed(celebrated: ReadonlySet<number>) {
+  const current = show.value
+  if (!current) return
+  const units = current.results.map((r) => r.unit)
+
+  const haru = units.find((u) => isHaruUrara(u) && !celebrated.has(u.id))
+  if (haru) eggs.play({ id: 'first-place', unit: haru })
+
+  const umas = units.filter(isUma)
+  if (umas.length >= 3) eggs.play({ id: 'stampede', units: umas })
+
+  for (const { synergy, units: members } of synergiesIn(teamOf(current.player.id))) {
+    if (!current.known.has(synergy.id)) eggs.play({ id: 'synergy', synergy, units: members })
   }
+  if (!session.remainingOn(current.banner.id)) eggs.play({ id: 'off-air', banner: current.banner })
+
+  const fives = units.filter((u) => u.rarity === 5).length
+  const dud = units.length > 2 && units.every((u) => u.rarity === 3)
+  const comment = () => announcer.cue(fives > 1 ? 'jackpot' : fives ? 'five' : dud ? 'dud' : 'draw', current.player.name)
+  // Phones have no room for a heckler beside five cards, so the remark waits for the exit.
+  if (matchMedia('(max-width: 860px)').matches) remark = comment
+  else comment()
+}
+
+let remark: (() => void) | null = null
+function leave() {
+  show.value = null
+  remark?.()
+  remark = null
+}
+
+async function again() {
+  await eggs.quiet()
+  leave()
+  summon()
 }
 </script>
 
 <template>
-  <section>
-    <header class="head">
-      <h2 class="section-title">Sponsor draw</h2>
-      <p class="section-sub">
-        One die, one face per asset left in the slot. Every asset is exactly as likely as any
-        other — a 5★ is no rarer to draw than a 3★. Anything drawn leaves the slot for the whole
-        arena; no asset is ever sponsored twice.
-      </p>
-    </header>
-
-    <div class="deck">
-      <aside class="console panel">
-        <div class="field">
-          <label class="label" for="who">Contender</label>
-          <select id="who" v-model="playerId">
-            <option v-for="p in state.players" :key="p.id" :value="p.id">
-              {{ p.name }}{{ p.className ? ` — ${p.className}` : '' }}
-            </option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label class="label" for="banner">Broadcast slot</label>
-          <select id="banner" v-model.number="bannerId">
-            <option v-for="b in session.banners.value" :key="b.id" :value="b.id">
-              {{ b.id }} · {{ b.name }}
-            </option>
-          </select>
-        </div>
-
-        <div class="field">
-          <span class="label">Draws</span>
-          <div class="stepper" role="group" aria-label="Number of draws">
-            <button
-              v-for="n in MAX_PULLS"
-              :key="n"
-              type="button"
-              class="step"
-              :class="{ on: pullCount === n }"
-              :aria-pressed="pullCount === n"
-              @click="pullCount = n"
-            >
-              {{ n }}
-            </button>
-          </div>
-        </div>
-
-        <button class="btn btn-primary summon" type="button" :disabled="!canSummon" @click="summon">
-          Summon ×{{ pullCount }}
-        </button>
-
-        <div class="stockbox">
-          <div class="odds label">Even odds · {{ perAssetOdds }}</div>
-          <div class="stock-row mono">
-            <span class="r3">{{ stock[3] }}×3★</span>
-            <span class="r4">{{ stock[4] }}×4★</span>
-            <span class="r5">{{ stock[5] }}×5★</span>
-          </div>
-          <div class="label total">{{ remaining }} assets left in this slot</div>
-        </div>
-      </aside>
-
-      <div class="stage">
-        <div v-if="results.length || notes.length" class="readout panel">
-          <div class="rolls mono">
-            <span v-for="(r, i) in results" :key="i" class="roll" :class="`r${r.unit.rarity}`">
-              {{ r.roll }}<small>d{{ r.poolSize }}</small>
-            </span>
-          </div>
-          <div class="verdict">
-            <span v-if="results.length" class="mono">
-              {{ tally[5] }}×5★ · {{ tally[4] }}×4★ · {{ tally[3] }}×3★
-            </span>
-            <span v-if="player" class="label who">for {{ player.name }}</span>
-            <button v-if="results.length" class="btn btn-sm toggle" type="button" @click="detailed = !detailed">
-              {{ detailed ? 'Compact' : 'Full stat blocks' }}
-            </button>
-          </div>
-          <ul v-if="notes.length" class="notes label">
-            <li v-for="(note, i) in notes" :key="i">{{ note }}</li>
-          </ul>
-        </div>
-
-        <div v-if="results.length" class="cards" :class="detailed ? 'full' : 'compact'">
-          <template v-if="detailed">
-            <UnitCard
-              v-for="(r, i) in results"
-              :key="`${r.unit.id}-${i}`"
-              :unit="r.unit"
-              :roll="r.roll"
-              :pool-size="r.poolSize"
-              :index="i"
-            />
-          </template>
-          <template v-else>
-            <ResultCard
-              v-for="(r, i) in results"
-              :key="`${r.unit.id}-${i}`"
-              :unit="r.unit"
-              :roll="r.roll"
-              :pool-size="r.poolSize"
-              :index="i"
-              @open="expanded = r"
-            />
-          </template>
-        </div>
-
-        <div v-else-if="!notes.length" class="empty label">
-          <p>Terminal idle. Sponsors standing by.</p>
-          <p>Select a contender, pick a slot, choose 1–5 draws.</p>
-        </div>
-      </div>
+  <section class="summon" aria-label="Summon">
+    <div class="stage">
+      <HeroStage v-if="cast.length" :key="bannerId" class="hero" :cast="cast" />
     </div>
 
-    <UnitDetailModal
-      v-if="expanded"
-      :unit="expanded.unit"
-      :roll="expanded.roll"
-      :pool-size="expanded.poolSize"
-      @close="expanded = null"
-    />
+    <div class="info">
+      <p class="count">Banner {{ bannerId }}</p>
+      <h1 v-fit>{{ banner?.name }}</h1>
+      <PoolMeter :banner-id="bannerId" />
+      <PityAndGems />
+    </div>
 
-    <LegendaryFlash v-if="flash" :key="flash.key" :names="flash.names" @done="flash = null" />
+    <div class="side">
+      <div class="banners" role="group" aria-label="Banner">
+        <button
+          v-for="b in session.banners.value"
+          :key="b.id"
+          type="button"
+          class="banner"
+          :class="{ on: b.id === bannerId }"
+          :aria-pressed="b.id === bannerId"
+          @click="pick(() => (bannerId = b.id))"
+        >
+          <span v-if="faces.get(b.id)" class="face">
+            <Portrait :unit="faces.get(b.id)!" :look="b.id === bannerId ? 'color' : 'blueprint'" :zoom="0.44" :level="46" />
+          </span>
+          <b>{{ b.name }}</b>
+          <span>{{ session.remainingOn(b.id) ? `${session.remainingOn(b.id)} left` : 'Sold out' }}</span>
+        </button>
+      </div>
+
+      <button class="survivors" type="button" @click="eggs.play({ id: 'memorial' })">
+        <b class="num">0</b>
+        <span>survivors last season. Thanks for watching!</span>
+      </button>
+    </div>
+
+    <div class="dock">
+      <div class="crew" role="group" aria-label="Contender">
+        <button
+          v-for="(p, i) in state.players"
+          :key="p.id"
+          type="button"
+          class="member"
+          :class="{ on: p.id === playerId, fallen: p.fallen }"
+          :aria-pressed="p.id === playerId"
+          @click="pick(() => (playerId = p.id))"
+        >
+          <b>{{ p.name || 'Unnamed' }}</b>
+          <span>{{ p.className ?? 'No class' }}, {{ p.fallen ? 'dead' : 'alive' }}</span>
+          <VitalLine :fallen="p.fallen" :offset="i" />
+        </button>
+      </div>
+
+      <div class="count-pick" role="group" aria-label="Number of draws">
+        <button
+          v-for="n in MAX_PULLS"
+          :key="n"
+          type="button"
+          class="num"
+          :class="{ on: pullCount === n }"
+          :aria-pressed="pullCount === n"
+          :aria-label="`${n} ${n === 1 ? 'draw' : 'draws'}`"
+          @click="pick(() => (pullCount = n))"
+        >
+          {{ n }}
+        </button>
+      </div>
+
+      <button class="go" type="button" :disabled="!canSummon" @click="summon">
+        <b>{{ canSummon ? `SUMMON ×${pullCount}` : 'SOLD OUT' }}</b>
+        <span>{{ canSummon ? `for ${player?.name || 'Unnamed'}` : 'pick another banner' }}</span>
+      </button>
+    </div>
+
+    <SummonCeremony
+      v-if="show"
+      :key="show.key"
+      :results="show.results"
+      :player="show.player"
+      :banner="show.banner"
+      :requested="show.requested"
+      :exhausted="show.exhausted"
+      :can-repeat="canSummon"
+      @revealed="onRevealed"
+      @again="again"
+      @close="leave"
+    />
   </section>
 </template>
 
 <style scoped>
-.head {
-  margin-bottom: var(--sp-5);
-}
-
-.deck {
-  display: grid;
-  grid-template-columns: 15rem 1fr;
-  gap: var(--sp-5);
-  align-items: start;
-}
-
-.console {
-  padding: var(--sp-4);
-  display: grid;
-  gap: var(--sp-4);
-  position: sticky;
-  top: var(--sp-4);
-}
-
-.field {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.field select {
-  width: 100%;
-}
-
-.stepper {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 1px;
-  background: var(--line-bright);
-  border: 1px solid var(--line-bright);
-}
-
-.step {
-  background: var(--bg-raised);
-  border: 0;
-  color: var(--text-dim);
-  font-family: var(--mono);
-  font-size: 0.85rem;
-  padding: 0.5rem 0;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.step:hover {
-  color: var(--text);
-}
-
-.step.on {
-  background: var(--cyan);
-  color: var(--bg);
-  font-weight: 700;
-}
-
 .summon {
-  width: 100%;
-  padding: 0.9rem;
-  font-size: 0.78rem;
-}
-
-.stockbox {
-  border-top: 1px solid var(--line);
-  padding-top: var(--sp-3);
+  position: relative;
+  isolation: isolate;
   display: grid;
-  gap: 0.45rem;
-}
-
-.stock-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.78rem;
-}
-
-.total {
-  color: var(--text-dim);
+  grid-template: 1fr auto / minmax(17rem, 23rem) 1fr minmax(12rem, 14.5rem);
+  gap: var(--sp-3) var(--sp-5);
+  height: calc(100dvh - var(--head-h));
+  min-height: 34rem;
+  padding: 0 var(--gutter) calc(var(--gutter) * 0.9);
 }
 
 .stage {
-  min-height: 24rem;
+  position: absolute;
+  inset: calc(var(--head-h) * -0.3) 0 6.2rem;
+  z-index: -1;
 }
 
-.readout {
-  padding: var(--sp-4);
-  margin-bottom: var(--sp-4);
+.info {
+  align-self: start;
+  padding-top: var(--sp-3);
+}
+
+.count {
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+h1 {
+  margin: 0.35rem 0 0.9rem;
+  font-size: clamp(3rem, min(13.5vh, 7.6vw), 7.5rem);
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.side {
+  grid-column: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding-top: var(--sp-3);
+}
+
+.banners {
   display: grid;
-  gap: var(--sp-2);
+  gap: 0.7rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 3px;
+  margin: -3px;
 }
 
-.rolls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
+.banner {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 0.3rem;
+  height: clamp(4.3rem, 11.4vh, 6rem);
+  padding: 0.5rem 0.8rem;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--void) 80%, transparent);
+  border: 1px solid var(--line-bright);
+  border-left-width: 5px;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.roll {
-  font-size: 2rem;
-  font-weight: 500;
-  line-height: 1;
+.banner:hover {
+  border-color: var(--cyan);
 }
 
-.roll small {
-  display: block;
-  font-size: 0.55rem;
-  letter-spacing: 0.16em;
-  color: var(--text-faint);
-  margin-top: 0.2rem;
+.banner.on {
+  background: var(--plate-lit);
+  border-color: var(--cyan);
+  box-shadow: 0 0 28px -8px var(--cyan);
 }
 
-.verdict {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  font-size: 0.85rem;
+.banner b {
+  position: relative;
+  max-width: 5.7rem;
+  font-family: var(--display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  line-height: 0.98;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.banner > span:last-child {
+  position: relative;
+  font-size: 0.9rem;
   color: var(--text-dim);
 }
 
-.who {
-  color: var(--text-faint);
+.face {
+  position: absolute;
+  inset: 0 0 0 46%;
 }
 
-.notes {
-  margin: 0;
-  padding-left: 1rem;
-  color: var(--amber);
-  line-height: 1.9;
+.survivors {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  color: var(--text-dim);
+  background: var(--plate);
+  border: 1px solid var(--line-bright);
 }
 
-.cards {
+.survivors b {
+  font-size: 3.5rem;
+  font-weight: 900;
+  line-height: 0.8;
+  color: var(--red);
+}
+
+.survivors:hover {
+  border-color: var(--red);
+}
+
+/* ---------- dock ---------- */
+
+.dock {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.8rem;
+  min-width: 0;
+  height: 6.4rem;
+}
+
+.crew {
   display: grid;
-  align-items: start;
-  gap: var(--sp-3);
+  flex: 1;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(9.5rem, 1fr);
+  min-width: 0;
+  overflow: auto hidden;
+  background: color-mix(in srgb, var(--void) 90%, transparent);
+  border: 1px solid var(--line-bright);
 }
 
-/* Compact: a whole batch of five sits in one row on a laptop, no scrolling. */
-.cards.compact {
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  /* Stretch so a name that wraps to two lines does not leave the row ragged; each card's
-     stat strip is pinned to its own bottom edge. */
-  align-items: stretch;
+.member {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.65rem 0.9rem 0.3rem;
+  border-right: 1px solid var(--line);
+  transition: background 0.15s;
 }
 
-.cards.full {
-  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
-  gap: var(--sp-4);
+.member:last-child {
+  border-right: 0;
 }
 
-.toggle {
-  margin-left: auto;
+.member:hover {
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
 }
 
+.member.on {
+  background: color-mix(in srgb, var(--blue) 32%, transparent);
+  box-shadow: inset 0 3px 0 var(--cyan);
+}
 
-.empty {
-  border: 1px dashed var(--line-bright);
-  padding: 3.5rem var(--sp-4);
+.member b {
+  font-family: var(--display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member span {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.member .vital {
+  margin-top: auto;
+}
+
+.member.fallen b {
+  color: var(--red-soft);
+}
+
+.count-pick {
+  display: grid;
+  grid-template-columns: repeat(5, clamp(2.6rem, 3.5vw, 3.2rem));
+  background: color-mix(in srgb, var(--void) 90%, transparent);
+  border: 1px solid var(--line-bright);
+}
+
+.count-pick button {
+  font-size: 1.5rem;
+  font-weight: 800;
   text-align: center;
-  line-height: 2.4;
-  color: var(--text-faint);
+  color: var(--text-dim);
+  border-right: 1px solid var(--line);
+  transition: background 0.15s;
 }
+
+.count-pick button:last-child {
+  border: 0;
+}
+
+.count-pick button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--blue) 20%, transparent);
+}
+
+.count-pick .on,
+.count-pick .on:hover {
+  color: var(--void);
+  background: var(--cyan);
+}
+
+.go {
+  position: relative;
+  flex: none;
+  width: clamp(16rem, 25.5vw, 23rem);
+  padding: 0.7rem 1.5rem;
+  overflow: hidden;
+  color: var(--void);
+  background: var(--yellow);
+  clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 26px, 100% 100%, 26px 100%, 0 calc(100% - 26px));
+  transition: background 0.15s;
+}
+
+.go b {
+  display: block;
+  font-family: var(--display);
+  font-size: clamp(1.9rem, 3.45vw, 3.1rem);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.go span {
+  display: block;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.go::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 12px;
+  background: repeating-linear-gradient(120deg, var(--void) 0 12px, transparent 12px 24px);
+  background-size: 27.7px 100%;
+  animation: hazard 1.1s linear infinite;
+}
+
+.go::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 42%, color-mix(in srgb, var(--white) 85%, transparent) 50%, transparent 58%);
+  transform: translateX(-100%);
+  animation: glint 4.5s ease-in-out infinite;
+}
+
+.go:hover:not(:disabled) {
+  background: var(--white);
+}
+
+.go:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.go:disabled {
+  background: var(--text-faint);
+}
+
+.go:disabled::before,
+.go:disabled::after {
+  animation: none;
+}
+
+@keyframes hazard {
+  to {
+    background-position-x: 27.7px;
+  }
+}
+
+@keyframes glint {
+  0%,
+  72% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- phones and tablets ---------- */
 
 @media (max-width: 860px) {
-  .deck {
-    grid-template-columns: 1fr;
+  .summon {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    height: auto;
+    min-height: calc(100dvh - var(--head-h) - var(--tabs-h));
+    padding: 0 0 0;
   }
-  .console {
-    position: static;
+
+  /* Lets the banners lead and the body count trail without duplicating either. */
+  .side {
+    display: contents;
+  }
+
+  .banners {
+    order: -1;
+    padding: var(--sp-3) var(--gutter) 3px;
+    margin: 0;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(8.6rem, 1fr);
+    overflow: auto hidden;
+  }
+
+  .banner {
+    height: 4.2rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .banner b {
+    font-size: 1rem;
+    max-width: 5.4rem;
+  }
+
+  .stage {
+    position: relative;
+    inset: auto;
+    height: min(41dvh, 25rem);
+    /* The waiting blueprints lean off both edges; without this the page would scroll sideways. */
+    overflow-x: clip;
+  }
+
+  .info {
+    padding: 0 var(--gutter);
+    margin-top: -4.5rem;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--void) 72%, transparent) 5rem);
+  }
+
+  .count {
+    text-shadow: 0 0 8px var(--void);
+  }
+
+  h1 {
+    font-size: 3.4rem;
+    text-shadow: 0 0 24px var(--void);
+  }
+
+  .survivors {
+    order: 1;
+    margin: 0 var(--gutter);
+  }
+
+  .survivors b {
+    font-size: 2.6rem;
+  }
+
+  .dock {
+    order: 2;
+    margin-top: auto;
+    position: sticky;
+    bottom: var(--tabs-h);
+    z-index: 5;
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 0;
+    height: auto;
+    background: var(--plate-solid);
+    border-top: 1px solid var(--line-bright);
+  }
+
+  .crew {
+    grid-column: 1 / -1;
+    grid-auto-columns: minmax(8.2rem, 1fr);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .member {
+    padding: 0.5rem 0.7rem 0.1rem;
+  }
+
+  .member .vital {
+    height: 1.3rem;
+  }
+
+  .count-pick {
+    grid-template-columns: repeat(5, 1fr);
+    border: 0;
+  }
+
+  .go {
+    width: auto;
+    padding: 0.55rem 1rem 1.05rem;
+    clip-path: none;
+  }
+
+  .go b {
+    font-size: clamp(1.35rem, 6.2vw, 2.4rem);
   }
 }
 </style>

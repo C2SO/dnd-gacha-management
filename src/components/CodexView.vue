@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import AssetCard from './AssetCard.vue'
 import UnitDetailModal from './UnitDetailModal.vue'
 import { useSession } from '../composables/useSession'
 import type { Unit } from '../types'
@@ -15,12 +16,8 @@ const roleFilter = ref<string>('all')
 const statusFilter = ref<'all' | 'available' | 'claimed' | 'retired'>('all')
 const selected = ref<Unit | null>(null)
 
-// Portraits are hotlinked from remote wikis, so any of them can fail. Fall back to a monogram
-// rather than leaving a hole in the grid.
-const brokenPortraits = ref(new Set<number>())
-function markBroken(id: number) {
-  brokenPortraits.value = new Set(brokenPortraits.value).add(id)
-}
+/** Undrawn assets stay blueprints until someone brings them into the arena, or asks nicely. */
+const fullColor = ref(false)
 
 const games = computed(() => [...new Set(state.catalog.map((u) => u.game))].filter(Boolean).sort())
 const roles = computed(() => [...new Set(state.catalog.map((u) => u.role))].filter(Boolean).sort())
@@ -80,38 +77,44 @@ function reset() {
   roleFilter.value = 'all'
   statusFilter.value = 'all'
 }
+
+function noteFor(unit: Unit): string {
+  const holder = session.claimedBy.value.get(unit.id)?.name
+  if (holder !== undefined) return unit.retired ? `${holder || 'Unnamed'}, retired` : holder || 'Unnamed'
+  return unit.retired ? 'Retired' : ''
+}
 </script>
 
 <template>
-  <section>
-    <header class="head">
+  <section class="page">
+    <header class="page-head">
       <div>
-        <h2 class="section-title">Asset codex</h2>
-        <p class="section-sub">
-          Every asset the sponsors have on file, who holds them, and what is still up for draw.
-          Read-only — the roster is edited in characters.csv.
+        <h1 class="page-title">Codex</h1>
+        <p class="page-sub">
+          Every asset the sponsors have on file. The ones still up for draw are blueprints; the ones
+          in color already belong to someone.
         </p>
       </div>
-      <div class="totals">
-        <span class="pill avail">{{ summary.available }} summonable</span>
-        <span class="pill claimed">{{ summary.claimed }} claimed</span>
-        <span v-if="summary.retired" class="pill retired">{{ summary.retired }} retired</span>
-      </div>
+      <dl class="totals">
+        <div><dd class="num">{{ summary.available }}</dd><dt>up for draw</dt></div>
+        <div><dd class="num">{{ summary.claimed }}</dd><dt>claimed</dt></div>
+        <div v-if="summary.retired"><dd class="num">{{ summary.retired }}</dd><dt>retired</dt></div>
+      </dl>
     </header>
 
     <div class="filters panel">
-      <input v-model="query" type="search" placeholder="Search name, sponsor or role…" aria-label="Search codex" />
+      <input v-model="query" type="search" placeholder="Search name, sponsor or role" aria-label="Search codex" />
 
       <select v-model="statusFilter" aria-label="Status">
         <option value="all">Any status</option>
-        <option value="available">Summonable</option>
+        <option value="available">Up for draw</option>
         <option value="claimed">Claimed</option>
         <option value="retired">Retired</option>
       </select>
 
-      <select v-model="bannerFilter" aria-label="Slot">
-        <option value="all">Any slot</option>
-        <option v-for="b in session.banners.value" :key="b.id" :value="b.id">Slot {{ b.id }}</option>
+      <select v-model="bannerFilter" aria-label="Banner">
+        <option value="all">Any banner</option>
+        <option v-for="b in session.banners.value" :key="b.id" :value="b.id">{{ b.name }}</option>
       </select>
 
       <select v-model="rarityFilter" aria-label="Rarity">
@@ -131,49 +134,29 @@ function reset() {
         <option v-for="role in roles" :key="role" :value="role">{{ role }}</option>
       </select>
 
-      <button class="btn btn-sm" type="button" @click="reset">Reset</button>
+      <button class="btn" type="button" @click="reset">Reset</button>
     </div>
 
-    <p class="count label">{{ filtered.length }} of {{ state.catalog.length }} shown</p>
-
-    <div class="grid">
-      <button
-        v-for="unit in filtered"
-        :key="unit.id"
-        type="button"
-        class="tile panel"
-        :data-rarity="unit.rarity"
-        :data-status="statusOf(unit)"
-        @click="selected = unit"
-      >
-        <span class="thumb">
-          <img
-            v-if="unit.imageUrl && !brokenPortraits.has(unit.id)"
-            :src="unit.imageUrl"
-            alt=""
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            @error="markBroken(unit.id)"
-          />
-          <span v-else class="thumb-mono" aria-hidden="true">{{ unit.name.charAt(0).toUpperCase() }}</span>
-        </span>
-        <span class="info">
-          <span class="name">{{ unit.name }}</span>
-          <span class="stars" :class="`r${unit.rarity}`">{{ '★'.repeat(unit.rarity) }}</span>
-          <span class="meta label">{{ unit.role }} · Slot {{ unit.bannerId }}</span>
-          <span class="sponsor label">{{ unit.game }}</span>
-        </span>
-        <span class="status label">
-          <template v-if="statusOf(unit) === 'claimed'">
-            {{ session.claimedBy.value.get(unit.id)?.name }}<template v-if="unit.retired"> · retired</template>
-          </template>
-          <template v-else-if="statusOf(unit) === 'retired'">Retired</template>
-          <template v-else>Summonable</template>
-        </span>
+    <div class="tools">
+      <p aria-live="polite">{{ filtered.length }} of {{ state.catalog.length }} shown</p>
+      <button class="btn btn-sm" type="button" :aria-pressed="fullColor" @click="fullColor = !fullColor">
+        {{ fullColor ? 'Back to blueprints' : 'Show all in color' }}
       </button>
     </div>
 
-    <p v-if="!filtered.length" class="empty label">No assets match those filters.</p>
+    <div class="grid">
+      <AssetCard
+        v-for="unit in filtered"
+        :key="unit.id"
+        class="tile"
+        :unit="unit"
+        :look="fullColor || statusOf(unit) !== 'available' ? 'color' : 'blueprint'"
+        :note="noteFor(unit)"
+        @open="selected = unit"
+      />
+    </div>
+
+    <p v-if="!filtered.length" class="empty">No assets match those filters.</p>
 
     <UnitDetailModal
       v-if="selected"
@@ -185,166 +168,75 @@ function reset() {
 </template>
 
 <style scoped>
-.head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-  margin-bottom: var(--sp-4);
-}
-
 .totals {
   display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
+  gap: var(--sp-5);
 }
 
-.avail {
-  color: var(--ok);
+.totals dd {
+  font-size: 2.75rem;
+  font-weight: 900;
+  line-height: 0.9;
 }
-.claimed {
-  color: var(--magenta);
-}
-.retired {
-  color: var(--text-faint);
+
+.totals dt {
+  color: var(--text-dim);
 }
 
 .filters {
-  display: flex;
-  flex-wrap: wrap;
+  position: sticky;
+  top: var(--head-h);
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(5, minmax(7.5rem, 1fr)) auto;
   gap: var(--sp-2);
   padding: var(--sp-3);
-  margin-bottom: var(--sp-3);
 }
 
-.filters input[type='search'] {
-  flex: 1 1 14rem;
+.filters > * {
   min-width: 0;
 }
 
-.count {
-  margin-bottom: var(--sp-3);
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--sp-4) 0;
+  color: var(--text-dim);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 44%), 1fr));
+  gap: var(--sp-4);
 }
 
+/* Ninety filtered portraits is a lot of paint; skip the ones nobody is looking at. */
 .tile {
-  --rarity: var(--r3);
-  display: grid;
-  grid-template-columns: 48px 1fr;
-  grid-template-areas:
-    'thumb info'
-    'status status';
-  gap: var(--sp-3);
-  align-items: center;
-  padding: var(--sp-3);
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-  border-color: color-mix(in srgb, var(--rarity) 26%, var(--line));
-  transition:
-    border-color 0.15s,
-    transform 0.15s;
-}
-
-.tile[data-rarity='4'] {
-  --rarity: var(--r4);
-}
-.tile[data-rarity='5'] {
-  --rarity: var(--r5);
-}
-
-.tile:hover {
-  border-color: var(--rarity);
-  transform: translateY(-2px);
-}
-
-.tile[data-status='claimed'] {
-  opacity: 0.62;
-}
-
-.tile[data-status='retired'] {
-  opacity: 0.45;
-}
-
-.thumb {
-  grid-area: thumb;
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-}
-
-.thumb-mono {
-  font-family: var(--display);
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--rarity) 70%, var(--text-faint));
-}
-
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.info {
-  grid-area: info;
-  min-width: 0;
-  display: grid;
-  gap: 0.1rem;
-}
-
-.name {
-  font-weight: 600;
-  font-size: 0.95rem;
-  overflow-wrap: anywhere;
-}
-
-.stars {
-  color: var(--rarity);
-  font-size: 0.7rem;
-}
-
-.meta {
-  letter-spacing: 0.1em;
-  overflow-wrap: anywhere;
-}
-
-.sponsor {
-  letter-spacing: 0.1em;
-  color: var(--magenta);
-  overflow-wrap: anywhere;
-}
-
-.status {
-  grid-area: status;
-  border-top: 1px solid var(--line);
-  padding-top: 0.45rem;
-  color: var(--text-dim);
-}
-
-.tile[data-status='claimed'] .status {
-  color: var(--magenta);
-}
-
-.tile[data-status='available'] .status {
-  color: var(--ok);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 12rem auto 19rem;
 }
 
 .empty {
-  border: 1px dashed var(--line-bright);
-  padding: 2.5rem;
+  padding: 4rem 0;
+  font-size: 1.25rem;
   text-align: center;
-  margin-top: var(--sp-3);
+  color: var(--text-dim);
 }
 
+@media (max-width: 1080px) {
+  .filters {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+  .filters input {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .grid {
+    gap: 0.6rem;
+  }
+}
 </style>
