@@ -41,7 +41,8 @@ const calls = computed(() => {
     { title: '??', detail: 'damage' },
   ]
 })
-const known = computed(() => session.disclosure(hero.value) === 'full')
+const isDrawn = (unit: Unit) => session.disclosure(unit) === 'full'
+const known = computed(() => isDrawn(hero.value))
 
 let timer: ReturnType<typeof setInterval> | undefined
 function restart() {
@@ -115,8 +116,12 @@ const leaders = computed(() => {
 
 <template>
   <div ref="root" class="hero">
-    <div v-if="left" class="flank is-left"><FigureArt :key="left.id" :unit="left" look="blueprint" /></div>
-    <div v-if="right" class="flank is-right"><FigureArt :key="right.id" :unit="right" look="blueprint" /></div>
+    <div v-if="left" class="flank is-left" :class="{ drawn: isDrawn(left) }">
+      <FigureArt :key="left.id" :unit="left" :look="isDrawn(left) ? 'color' : 'blueprint'" :anonymous="!isDrawn(left)" />
+    </div>
+    <div v-if="right" class="flank is-right" :class="{ drawn: isDrawn(right) }">
+      <FigureArt :key="right.id" :unit="right" :look="isDrawn(right) ? 'color' : 'blueprint'" :anonymous="!isDrawn(right)" />
+    </div>
 
     <div class="pad" aria-hidden="true"><i></i><i></i><i></i></div>
 
@@ -211,6 +216,11 @@ const leaders = computed(() => {
   from {
     opacity: 0;
   }
+}
+
+/* In color, but still waiting for their turn in the light. */
+.flank.drawn {
+  filter: brightness(0.62) saturate(0.8);
 }
 
 /* The projector the hero stands on. */

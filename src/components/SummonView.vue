@@ -46,12 +46,14 @@ const player = computed(() => state.players.find((p) => p.id === playerId.value)
 const banner = computed(() => session.banners.value.find((b) => b.id === bannerId.value))
 const remaining = computed(() => session.remainingOn(bannerId.value))
 const open = computed(() => session.isOpen(bannerId.value))
+/** What was asked for, or whatever is left. The wish survives a visit to a nearly empty banner. */
+const count = computed(() => Math.max(1, Math.min(pullCount.value, remaining.value)))
 const canSummon = computed(() => !!player.value && !!banner.value && open.value && remaining.value > 0)
 
 const button = computed(() => {
   if (!open.value) return { title: 'LOCKED', detail: `opens before round ${opensBefore(bannerId.value)}` }
   if (!canSummon.value) return { title: 'SOLD OUT', detail: 'pick another banner' }
-  return { title: `SUMMON ×${pullCount.value}`, detail: `for ${player.value?.name || 'Unnamed'}` }
+  return { title: `SUMMON ×${count.value}`, detail: `for ${player.value?.name || 'Unnamed'}` }
 })
 
 function standing(id: number): string {
@@ -60,27 +62,61 @@ function standing(id: number): string {
   return left ? `${left} left` : 'Sold out'
 }
 
+const topOf = (units: Unit[]) => {
+  const best = Math.max(0, ...units.map((u) => u.rarity))
+  return units.filter((u) => u.rarity === best)
+}
+
+/** Everyone drawn from a banner, newest first. */
+const drawnFrom = (id: number): Unit[] =>
+  state.draws
+    .flatMap((d) => session.unitById.value.get(d.unitId) ?? [])
+    .filter((u) => u.bannerId === id)
+    .reverse()
+
 /**
- * Who stands on the stage: the best assets still on a banner, or whoever was on it once it sells
- * out. While the roster is secret it is simply some of them, or being on stage would mean 5★.
+ * Who is still waiting on a banner. While the roster is secret this is all of them in a fixed
+ * shuffle, because picking out the best would give their rarity away.
+ */
+function waitingOn(id: number): Unit[] {
+  const left = state.catalog.filter((u) => u.bannerId === id && !u.retired && !session.takenUnitIds.value.has(u.id))
+  return state.rosterKnown ? topOf(left) : left.sort((a, b) => ((a.id * 7919) % 97) - ((b.id * 7919) % 97))
+}
+
+/**
+ * Who stands on the stage. Three show at a time, so the drawn and the waiting take turns, and the
+ * pattern runs until both lists come out even: that way it loops without anyone meeting themselves.
  */
 function castOf(id: number): Unit[] {
-  const pool = state.catalog.filter((u) => u.bannerId === id && !u.retired)
-  const left = pool.filter((u) => !session.takenUnitIds.value.has(u.id))
-  if (left.length && !state.rosterKnown) return left.sort((a, b) => ((a.id * 7919) % 97) - ((b.id * 7919) % 97)).slice(0, 6)
-  const top = (units: Unit[]) => {
-    const best = Math.max(0, ...units.map((u) => u.rarity))
-    return units.filter((u) => u.rarity === best)
+  const drawn = drawnFrom(id)
+  const waiting = waitingOn(id)
+  if (!waiting.length) return topOf(drawn)
+  if (!drawn.length) return waiting
+
+  const [few, many] = drawn.length < waiting.length ? [drawn, waiting] : [waiting, drawn]
+  const cast: Unit[] = []
+  if (few.length === 1) {
+    // One of them and two of the others at any moment, unless there is only one of each.
+    const rounds = many.length === 1 ? 1 : many.length % 2 ? many.length : many.length / 2
+    for (let i = 0; i < rounds; i++) {
+      const pair = many.length === 1 ? many : [many[(2 * i) % many.length], many[(2 * i + 1) % many.length]]
+      cast.push(few[0], ...pair)
+    }
+  } else {
+    let length = many.length
+    while (length % few.length) length += many.length
+    for (let i = 0; i < length; i++) cast.push(few[i % few.length], many[i % many.length])
   }
-  return top(left.length ? left : pool)
+  // Whoever was drawn last opens the show.
+  const lead = cast.indexOf(drawn[0])
+  return [...cast.slice(lead), ...cast.slice(0, lead)]
 }
 const cast = computed(() => castOf(bannerId.value))
 
 /** A banner is fronted by whoever has been drawn from it, best first. Until then, by a silhouette. */
 function facesOf(id: number): Unit[] {
-  const drawn = state.draws.flatMap((d) => session.unitById.value.get(d.unitId) ?? []).filter((u) => u.bannerId === id)
-  const best = drawn.reverse().sort((a, b) => b.rarity - a.rarity)
-  return best.length ? best.slice(0, 3) : castOf(id).slice(0, 1)
+  const best = drawnFrom(id).sort((a, b) => b.rarity - a.rarity)
+  return best.length ? best.slice(0, 3) : waitingOn(id).slice(0, 1)
 }
 const faces = computed(() => new Map(session.banners.value.map((b) => [b.id, facesOf(b.id)])))
 /** Narrower slices need to move in closer to keep the faces the same size. */
@@ -91,8 +127,6 @@ interface Show {
   results: DrawResult[]
   player: Player
   banner: Banner
-  requested: number
-  exhausted: boolean
   /** Synergies the team already had, so only new ones are announced. */
   known: Set<string>
 }
@@ -110,15 +144,13 @@ function summon() {
   if (!canSummon.value || !player.value || !banner.value) return sfx.deny()
   const known = new Set(synergiesIn(teamOf(playerId.value)).map((s) => s.synergy.id))
   // The draw is rolled and recorded here, before a single particle moves.
-  const outcome = session.summon(playerId.value, bannerId.value, pullCount.value)
+  const outcome = session.summon(playerId.value, bannerId.value, count.value)
   if (!outcome.results.length) return
   show.value = {
     key: Date.now(),
     results: outcome.results,
     player: player.value,
     banner: banner.value,
-    requested: pullCount.value,
-    exhausted: outcome.exhausted,
     known,
   }
 }
@@ -232,8 +264,9 @@ async function again() {
           :key="n"
           type="button"
           class="num"
-          :class="{ on: pullCount === n }"
-          :aria-pressed="pullCount === n"
+          :class="{ on: count === n }"
+          :aria-pressed="count === n"
+          :disabled="n > Math.max(1, remaining)"
           :aria-label="`${n} ${n === 1 ? 'draw' : 'draws'}`"
           @click="pick(() => (pullCount = n))"
         >
@@ -253,8 +286,7 @@ async function again() {
       :results="show.results"
       :player="show.player"
       :banner="show.banner"
-      :requested="show.requested"
-      :exhausted="show.exhausted"
+      :repeat="count"
       :can-repeat="canSummon"
       @revealed="onRevealed"
       @again="again"
@@ -497,7 +529,12 @@ h1 {
   border: 0;
 }
 
-.count-pick button:hover {
+.count-pick button:disabled {
+  color: var(--line-bright);
+  background: repeating-linear-gradient(120deg, transparent 0 6px, color-mix(in srgb, var(--line) 45%, transparent) 6px 8px);
+}
+
+.count-pick button:hover:not(:disabled) {
   color: var(--text);
   background: color-mix(in srgb, var(--blue) 20%, transparent);
 }

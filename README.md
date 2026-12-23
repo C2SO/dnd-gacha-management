@@ -16,7 +16,8 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 ## What it does
 
 - **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
-  the next one, so a class is never dealt twice and nobody gets to pick. The deck at the bottom
+  the next one, so a class is never dealt twice and nobody gets to pick, except you: *Set class* puts one on a
+  contender by hand and returns what they held to the deck. The deck at the bottom
   shows where every class went. Contenders can be marked dead here, and revived, and each has a
   note for gems, level and wounds.
 - **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per

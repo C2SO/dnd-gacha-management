@@ -29,7 +29,7 @@ Twenty things are hidden in the show. None of them can change a draw or write to
 | --- | --- |
 | **Haru Urara wins** | Draw Haru Urara. The real horse lost all 113 of her races. Not here. |
 | **Stampede** | Three or more Umas in one summon. |
-| **Natural 1** | A draw that rolls a 1 crashes the broadcast before the card turns. The draw still counts. |
+| **Natural 1** | A draw that rolls a 1 on a d20 or bigger crashes the broadcast before the card turns, so only while a banner has 20 or more assets left. The draw still counts. |
 | **Off air** | Draw the last asset on a banner. |
 | **The audience** | Leave it alone for three minutes. They go home after half a minute and stay away for twenty. *Stand by* keeps them out. |
 | **After midnight** | Between midnight and 5am local time the sponsors stop trying. |

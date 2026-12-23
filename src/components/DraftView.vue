@@ -55,8 +55,8 @@ function toggleFallen(player: Player) {
         <h1 class="page-title">Draft</h1>
         <p class="page-sub">
           Classes are dealt from a deck of {{ state.settings.classes.length }} and never shuffled
-          back. Redrawing burns the class you were holding and deals you the next one, so nobody
-          gets to pick and no class is dealt twice.
+          back. Redrawing burns the class you were holding and deals you the next one, so no
+          class is dealt twice. Setting one by hand burns nothing: the old one goes back in the deck.
         </p>
       </div>
       <div class="stack">
@@ -75,11 +75,13 @@ function toggleFallen(player: Player) {
         :key="player.id"
         :player="player"
         :pool="state.settings.classes"
+        :deck="deck"
         :index="i"
         :can-remove="session.canRemovePlayer(player.id)"
         :can-draw="remaining > 0"
         @rename="session.renamePlayer(player.id, $event)"
         @note="session.setNote(player, $event)"
+        @assign="session.setClass(player.id, $event)"
         @draw="session.drawClass(player.id)"
         @remove="session.removePlayer(player.id)"
         @fall="toggleFallen(player)"

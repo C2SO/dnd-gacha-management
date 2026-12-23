@@ -23,9 +23,9 @@ const props = defineProps<{
   results: DrawResult[]
   player: Player
   banner: Banner
-  requested: number
-  exhausted: boolean
   canRepeat: boolean
+  /** How many draws another go would make. */
+  repeat: number
 }>()
 const emit = defineEmits<{ close: []; again: []; revealed: [celebrated: ReadonlySet<number>] }>()
 
@@ -121,12 +121,17 @@ let revealingAll = false
 /** Assets whose personal celebration already ran, so the wrap-up does not repeat it. */
 const celebrated = new Set<number>()
 
+/**
+ * A natural 1 needs a d20 or better. On the small dice at the end of a banner a 1 comes up every
+ * few draws, and a disaster that happens every few draws is a delay.
+ */
+const NATURAL_DIE = 20
+
 async function flip(index: number): Promise<void> {
   if (flipped.has(index) || splash.value !== null || crashed.value || eggs.scene.value) return
   const { unit, roll, poolSize } = props.results[index]
 
-  // A one-sided die has no other face to land on, so that 1 is not much of a failure.
-  if (roll === 1 && poolSize > 1) {
+  if (roll === 1 && poolSize >= NATURAL_DIE) {
     crashed.value = true
     sfx.crash()
     await wait(reducedMotion() ? 500 : 1150)
@@ -279,7 +284,6 @@ onBeforeUnmount(() => {
             <h2 v-fit>{{ player.name }} drew</h2>
             <p class="tally">
               <span v-for="r in [5, 4, 3]" v-show="tally[r]" :key="r" :data-rarity="r"><b class="num">{{ tally[r] }}</b> {{ r }}★</span>
-              <span v-if="exhausted" class="dry">{{ banner.name }} ran dry after {{ results.length }} of {{ requested }} draws.</span>
             </p>
           </template>
         </header>
@@ -313,7 +317,7 @@ onBeforeUnmount(() => {
             <button class="btn" type="button" :aria-pressed="detailed" @click="detailed = !detailed">
               {{ detailed ? 'Show cards' : 'Full stat blocks' }}
             </button>
-            <button class="btn" type="button" :disabled="!canRepeat" @click="emit('again')">Summon ×{{ requested }} again</button>
+            <button class="btn" type="button" :disabled="!canRepeat" @click="emit('again')">Summon ×{{ repeat }} again</button>
             <button class="btn btn-primary" type="button" @click="close">Done</button>
           </template>
         </footer>
@@ -464,10 +468,6 @@ onBeforeUnmount(() => {
   color: var(--rarity);
 }
 
-.dry {
-  flex-basis: 100%;
-  color: var(--warn);
-}
 
 .foot {
   display: flex;
