@@ -35,7 +35,7 @@ function leave(scene: Parameters<typeof eggs.play>[0]) {
 
 /** Read-only by design. The most powerful thing in here is `exit`. */
 const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
-  help: () => ['help  odds  crew  survivors  announcer  sound  sudo  whoami  ls  cycles  praise  credits  clear  exit'],
+  help: () => ['help  odds  crew  survivors  announcer  sound  sudo  whoami  ls  cycles  praise  everyone  clear  exit'],
   odds,
   crew: () =>
     session.state.players.map((p) => `${p.name || 'Unnamed'}: ${p.className ?? 'unassigned'}, ${p.fallen ? 'deceased' : 'alive (pending)'}`),
@@ -45,8 +45,8 @@ const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
     const name = Object.keys(sfx).find((key) => key.toLowerCase() === args.toLowerCase())
     if (!name) return ['Sound desk. Type "sound" and one of these:', Object.keys(sfx).join('  ')]
     // The few that take a length or a rarity get a flattering one.
-    const setting = { charge: 3, hold: 1.4, rewind: 0.9, scan: 0.75, flip: 4, upgrade: 5, tease: 5 }[name] ?? 0
-    ;(sfx as Record<string, (setting: number) => void>)[name](setting)
+    const settings: Record<string, unknown[]> = { charge: [3], hold: [1.4], rewind: [0.9], scan: [0.75], flip: [4], upgrade: [5], tease: [5], rollCall: [] }
+    ;(sfx as unknown as Record<string, (...settings: unknown[]) => void>)[name](...(settings[name] ?? [0]))
     return [{ text: `Playing ${name}. The neighbors have been notified.`, tone: 'good' }]
   },
   whoami: () => ['contender (you have not been told yet)'],
@@ -68,7 +68,7 @@ const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
   },
   cycles: () => leave({ id: 'cycles' }),
   praise: () => leave({ id: 'chapel' }),
-  credits: () => (session.everythingDrawn.value ? leave({ id: 'full-house' }) : ['Nobody has earned those yet.']),
+  everyone: () => (session.everythingDrawn.value ? leave({ id: 'everyone' }) : [`Not everyone is here. Missing: ${session.state.catalog.filter((u) => !u.retired).length - session.drawnUnits.value.filter((u) => !u.retired).length}.`]),
   clear: () => {
     lines.value = []
   },

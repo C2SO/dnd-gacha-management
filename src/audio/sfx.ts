@@ -407,18 +407,26 @@ export const sfx = {
         bell({ f: notes[3] * 2, at: at + 1, dur: 1.3, gain: 0.026, echo: 0.6 })
       })
     }),
-  /** Names going by. Four chords, unhurried, and a bell for each. */
-  credits: () =>
+  /** One hit per name, climbing. Once they come too fast to count it becomes a single rising note. */
+  rollCall: (cues: number[] = [0, 0.38, 0.76, 1.14, 1.46, 1.74]) =>
     solo('music', () => {
-      const BAR = 3
-      const bars = [[146.8, 220, 293.7, 349.2], [116.5, 233.1, 293.7, 349.2], [174.6, 220, 261.6, 349.2], [130.8, 196, 261.6, 329.6]]
-      ;[...bars, ...bars, bars[0]].forEach((notes, bar) => {
-        const at = bar * BAR
-        synth({ notes, at, dur: BAR + 0.9, gain: 0.06, attack: 0.9, hold: 1, cutoff: 350, sweep: 1000, spread: 6, echo: 0.35 })
-        sine({ f: notes[0] / 2, at, dur: BAR + 0.4, gain: 0.1, attack: 0.4, hold: 1.2 })
-        bell({ f: notes[3] * 2, at: at + 0.75, dur: 1.8, gain: 0.03, echo: 0.6 })
-        bell({ f: notes[2] * 2, at: at + 1.5, dur: 1.8, gain: 0.026, echo: 0.6 })
+      const NOTES = [73.4, 87.3, 98, 110, 130.8, 146.8]
+      const counted = cues.filter((at, i) => i === 0 || at - cues[i - 1] > 0.075)
+      counted.forEach((at, i) => {
+        thud({ f: 120, to: 48, at, dur: 0.16, gain: 0.3 })
+        const root = NOTES[Math.min(NOTES.length - 1, Math.floor(i / 2))]
+        synth({ notes: [root, root * 1.5, root * 2], at, dur: 0.24, gain: 0.1, cutoff: 1700, sweep: 260 })
       })
+      const rush = counted.at(-1) ?? 0
+      const end = cues.at(-1) ?? 0
+      if (end - rush > 0.3) synth({ notes: [146.8, 220], glide: 2, at: rush, dur: end - rush + 0.2, gain: 0.12, attack: (end - rush) * 0.9, cutoff: 300, sweep: 2600 })
+    }),
+  /** All of them at once. */
+  everyone: () =>
+    solo('music', () => {
+      sine({ f: 98, to: 36.7, dur: 1.2, gain: 0.45, bend: 0.4 })
+      synth({ notes: [73.4, 146.8, 220, 293.7, 370, 440], dur: 2.6, gain: 0.12, attack: 0.02, hold: 0.6, cutoff: 700, sweep: 2400, voices: 4, echo: 0.35 })
+      ;[587.3, 740, 880, 1174.7].forEach((f, i) => bell({ f, at: 0.18 + i * 0.1, dur: 1.6, gain: 0.06 - i * 0.008, echo: 0.5 }))
     }),
   /**
    * A single bell, and an amen if nobody is in a hurry. Praying quickly walks up and down a scale

@@ -22,7 +22,7 @@ export function useCelebrations() {
         if (!known.has(synergy.id)) eggs.play({ id: 'synergy', synergy, units })
       }
       const full = session.everythingDrawn.value && !wasFull
-      if (full) eggs.play({ id: 'full-house' })
+      if (full) eggs.play({ id: 'everyone' })
       else {
         const emptied = session.banners.value.find((b) => stock.get(b.id) && !session.remainingOn(b.id))
         if (emptied) eggs.play({ id: 'off-air', banner: emptied })

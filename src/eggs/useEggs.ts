@@ -19,7 +19,7 @@ export type EggScene =
   | { id: 'first-place'; unit: Unit }
   | { id: 'stampede'; units: Unit[] }
   | { id: 'off-air'; banner: Banner }
-  | { id: 'full-house' }
+  | { id: 'everyone' }
 
 const scene = shallowRef<EggScene | null>(null)
 const whisper = ref<{ key: number; text: string } | null>(null)

@@ -2,13 +2,15 @@
 import { computed, ref } from 'vue'
 import { useSession } from '../composables/useSession'
 import type { Draw, Unit } from '../types'
-import { synergiesIn } from '../eggs/lore'
+import { synergiesIn, type Synergy } from '../eggs/lore'
+import { useEggs } from '../eggs/useEggs'
 import AssetCard from './AssetCard.vue'
 import ClassGlyph from './ClassGlyph.vue'
 import UnitDetailModal from './UnitDetailModal.vue'
 import VitalLine from './VitalLine.vue'
 
 const session = useSession()
+const eggs = useEggs()
 const { state } = session
 
 /** Teams first: this is where someone opening another person's save lands. */
@@ -50,7 +52,7 @@ const byPlayer = computed(() =>
       const holders = units.map((u) => session.claimedBy.value.get(u.id))
       if (!holders.includes(player)) return []
       const others = [...new Set(holders.filter((h) => h && h !== player).map((h) => h!.name || 'Unnamed'))]
-      return [{ id: synergy.id, title: others.length ? `${synergy.title}, with ${others.join(' and ')}` : synergy.title }]
+      return [{ synergy, units, title: others.length ? `${synergy.title}, with ${others.join(' and ')}` : synergy.title }]
     })
     return { player, draws, lost, counts, synergies }
   }),
@@ -61,7 +63,7 @@ const lostCount = computed(() => state.draws.filter((d) => d.lost).length)
 /** The Lost view is the same teams with only the dead showing. */
 const teams = computed(() =>
   view.value === 'lost'
-    ? byPlayer.value.filter((t) => t.lost.length).map((t) => ({ ...t, draws: t.lost, counts: {} as Record<number, number>, synergies: [] }))
+    ? byPlayer.value.filter((t) => t.lost.length).map((t) => ({ ...t, draws: t.lost, counts: {} as Record<number, number>, synergies: [] as { synergy: Synergy; units: Unit[]; title: string }[] }))
     : byPlayer.value,
 )
 
@@ -116,7 +118,16 @@ const totals = computed(() => {
           </p>
         </header>
 
-        <p v-for="pair in group.synergies" :key="pair.id" class="synergy">{{ pair.title }}</p>
+        <button
+          v-for="pair in group.synergies"
+          :key="pair.synergy.id"
+          class="synergy"
+          type="button"
+          title="See it again"
+          @click="eggs.play({ id: 'synergy', synergy: pair.synergy, units: pair.units })"
+        >
+          {{ pair.title }}
+        </button>
 
         <div v-if="group.draws.length" class="cards">
           <template v-for="row in group.draws" :key="row.draw.seq">
@@ -290,6 +301,11 @@ const totals = computed(() => {
   font-weight: 700;
   color: var(--void);
   background: var(--yellow);
+  transition: background 0.15s;
+}
+
+.synergy:hover {
+  background: var(--white);
 }
 
 .cards {
