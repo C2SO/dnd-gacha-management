@@ -13,11 +13,11 @@ export interface Synergy {
   id: string
   title: string
   line: string
-  /** Sponsor and base name of everyone who has to be on the same team. */
+  /** Sponsor and base name of everyone who has to have been summoned. */
   needs: readonly (readonly [game: string, name: string])[]
 }
 
-/** Teams that have history. Cosmetic: the show notices, the dice do not. */
+/** Assets with history, whoever ends up holding them. Cosmetic: the show notices, the dice do not. */
 export const SYNERGIES: readonly Synergy[] = [
   {
     id: 'dinner',
@@ -28,7 +28,7 @@ export const SYNERGIES: readonly Synergy[] = [
   {
     id: 'witcher',
     title: 'Wind’s howling',
-    line: 'Geralt and Yennefer are on the same team. It is going exactly as well as it always does.',
+    line: 'Geralt and Yennefer are both in the arena. It is going exactly as well as it always does.',
     needs: [['Sword of Convallaria', 'Geralt'], ['Sword of Convallaria', 'Yennefer']],
   },
   {
@@ -57,11 +57,11 @@ export const SYNERGIES: readonly Synergy[] = [
   },
 ]
 
-/** The synergies a team completes, with the assets that complete them. */
-export function synergiesIn(team: readonly Unit[]): { synergy: Synergy; units: Unit[] }[] {
+/** The synergies a group completes, with the assets that complete them. */
+export function synergiesIn(group: readonly Unit[]): { synergy: Synergy; units: Unit[] }[] {
   return SYNERGIES.flatMap((synergy) => {
     const units = synergy.needs.map(([game, name]) =>
-      team.find((u) => u.game === game && splitName(u.name).base === name),
+      group.find((u) => u.game === game && splitName(u.name).base === name),
     )
     return units.every((u): u is Unit => !!u) ? [{ synergy, units }] : []
   })
@@ -83,13 +83,13 @@ export const BLESSINGS = [
 ]
 
 export const PITY_LINES = [
-  'Pity counter: 0. It has always been 0.',
+  'Draws since the last 5★: {n}. It counts. That is all it does.',
   'Every draw is even odds. Pity is not a mechanic. It is barely a feeling.',
-  'You clicked it again. The number did not get lonely. It is a number.',
-  'We looked into adding pity. The committee laughed for eleven minutes.',
+  'The dice have been shown this number. They asked what it was for.',
+  'We looked into plugging it in. The committee laughed for eleven minutes.',
   'Your pity has been forwarded to someone who will not read it.',
-  'At this point the counter pities you.',
-  'Fine. Pity: 1. Feel better? It resets now.',
+  'A 5★ sets it back to 0. So does shame, eventually.',
+  'It says {n}. It will say something else later. That is the whole feature.',
 ]
 
 /** What the show does when a contender with this name takes the stage. Past seasons, all dead. */

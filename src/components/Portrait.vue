@@ -19,8 +19,10 @@ const props = withDefaults(
     level?: number
     alt?: string
     eager?: boolean
+    /** Missing art shows a question mark instead of an initial. */
+    anonymous?: boolean
   }>(),
-  { size: 'sm', look: 'color', zoom: 0.4, level: 34, alt: '', eager: false },
+  { size: 'sm', look: 'color', zoom: 0.4, level: 34, alt: '', eager: false, anonymous: false },
 )
 
 type Source = 'thumb' | 'original' | 'none'
@@ -46,20 +48,25 @@ function onError() {
   source.value = original ? 'original' : 'none'
 }
 
-const monogram = computed(() => monogramFor(props.unit))
-
 const placement = computed(() => {
   const focus = focusFor(props.unit)
   if (!focus) return { class: 'plain', style: {} }
   const [x, y, head] = focus
   let width = (props.zoom / (head / 100)) * 100
   if (isPainting(props.unit)) {
-    // Paintings have hard edges, so they must always cover the frame from side to side.
+    // Paintings have hard edges, so no edge may ever show. Aim for the face, but stop sliding
+    // wherever that would pull the picture away from a side of the frame.
     width = Math.max(width, 5000 / Math.min(x, 100 - x))
-  } else {
-    // A tiny face in a huge scene would need more pixels than the thumbnail has.
-    width = Math.min(width, props.size === 'lg' ? 420 : 300)
+    return {
+      class: 'covering',
+      style: {
+        width: `${width}%`,
+        transform: `translate(clamp(100cqw - 100%, 50cqw - ${x}%, 0px), clamp(100cqh - 100%, ${props.level}cqh - ${y}%, 0px))`,
+      },
+    }
   }
+  // A tiny face in a huge scene would need more pixels than the thumbnail has.
+  width = Math.min(width, props.size === 'lg' ? 420 : 300)
   return {
     class: 'aimed',
     style: { width: `${width}%`, top: `${props.level}%`, transform: `translate(${-x}%, ${-y}%)` },
@@ -71,8 +78,9 @@ const layers = computed(() => (props.look === 'scan' ? ['blueprint', 'color'] : 
 
 <template>
   <span class="portrait" :class="[look, { loaded }]">
-    <span v-if="!loaded" class="monogram" aria-hidden="true">{{ monogram }}</span>
-    <template v-if="src">
+    <!-- Only for art that does not exist. While it is merely on its way, the frame stays empty. -->
+    <span v-if="!src" class="monogram" aria-hidden="true">{{ anonymous ? '?' : monogramFor(unit) }}</span>
+    <template v-else>
       <span v-for="(layer, i) in layers" :key="layer" class="layer" :class="`as-${layer}`">
         <img
           :src="src"
@@ -94,6 +102,8 @@ const layers = computed(() => (props.look === 'scan' ? ['blueprint', 'color'] : 
 <style scoped>
 .portrait {
   position: relative;
+  /* Lets a painting measure itself against the frame it hangs in. */
+  container-type: size;
   display: block;
   overflow: hidden;
   width: 100%;
@@ -132,6 +142,14 @@ img {
   left: 50%;
   height: auto;
   transform-origin: 0 0;
+}
+
+.covering {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 100%;
+  object-fit: cover;
 }
 
 .plain {

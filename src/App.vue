@@ -16,6 +16,7 @@ import SponsorTicker from './components/SponsorTicker.vue'
 import SummonView from './components/SummonView.vue'
 import { useNav, type TabId } from './composables/useNav'
 import { useSession } from './composables/useSession'
+import { standby, toggleStandby } from './composables/useStandby'
 import { isLateNight } from './data/defaults'
 import EggHost from './eggs/EggHost.vue'
 
@@ -39,6 +40,12 @@ function visit(id: TabId) {
   go(id)
 }
 
+function changeStandby() {
+  toggleStandby()
+  if (standby.value) sfx.close()
+  else sfx.mic()
+}
+
 watch(tab, (id) => setRestingMood(id === 'summon' ? MOODS.stage : MOODS.page), { immediate: true })
 </script>
 
@@ -48,7 +55,16 @@ watch(tab, (id) => setRestingMood(id === 'summon' ? MOODS.stage : MOODS.page), {
 
   <header class="top">
     <p class="logo">EVEN<i>//</i>ODDS</p>
-    <p class="live"><b>LIVE</b><span>{{ isLateNight() ? 'The Thunderdome after dark' : 'The Thunderdome, season 41' }}</span></p>
+    <p class="live" :class="{ standby }">
+      <button
+        type="button"
+        :aria-pressed="standby"
+        aria-label="Stand by"
+        :title="standby ? 'Standing by: the show stays quiet until you use it. Click to go live.' : 'Live. Click to stand by, and the show stays quiet while you do something else.'"
+        @click="changeStandby"
+      >{{ standby ? 'STAND BY' : 'LIVE' }}</button>
+      <span>{{ isLateNight() ? 'The Thunderdome after dark' : `The Thunderdome, season 41, round ${session.state.round}` }}</span>
+    </p>
 
     <nav aria-label="Sections">
       <button v-for="item in tabs" :key="item.id" type="button" :aria-current="tab === item.id ? 'page' : undefined" @click="visit(item.id)">
@@ -125,12 +141,30 @@ main {
   white-space: nowrap;
 }
 
-.live b {
+.live button {
+  position: relative;
   padding: 0.1rem 0.5rem;
   font-weight: 700;
   color: var(--white);
   background: var(--red);
   animation: tally 2.4s steps(1) infinite;
+}
+
+/* A thumb needs more to aim at than the badge itself. */
+.live button::after {
+  content: '';
+  position: absolute;
+  inset: -0.6rem -0.3rem;
+}
+
+.live button:hover {
+  background: color-mix(in srgb, var(--red) 75%, var(--white));
+}
+
+.live.standby button {
+  color: var(--void);
+  background: var(--text-dim);
+  animation: none;
 }
 
 @keyframes tally {

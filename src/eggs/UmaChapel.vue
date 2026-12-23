@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { MOODS } from '../arena/moods'
 import { setSceneMood } from '../arena/useArena'
-import { sfx } from '../audio/sfx'
+import { hush, sfx } from '../audio/sfx'
 import OverlayShell from '../components/OverlayShell.vue'
 import Portrait from '../components/Portrait.vue'
 import { useSession } from '../composables/useSession'
@@ -19,14 +19,22 @@ const verse = ref('O Three Goddesses, who art on the inside rail, hallowed be th
 
 function pray(unit: Unit) {
   sfx.blessing()
-  verse.value = `${BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)]} Praise ${splitName(unit.name).base}.`
+  verse.value = `${BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)]} Praise ${saint(unit)}.`
+}
+
+/** The faithful know there are eighteen. They do not know who until she has been called. */
+function saint(unit: Unit): string {
+  return session.disclosure(unit) === 'hidden' ? '???' : splitName(unit.name).base
 }
 
 onMounted(() => {
   setSceneMood(MOODS.chapel, 2)
   sfx.organ()
 })
-onBeforeUnmount(() => setSceneMood(null))
+onBeforeUnmount(() => {
+  setSceneMood(null)
+  hush('music', 0.6)
+})
 </script>
 
 <template>
@@ -42,11 +50,11 @@ onBeforeUnmount(() => setSceneMood(null))
         <li v-for="(uma, i) in umas" :key="uma.id" :class="{ lit: session.claimedBy.value.has(uma.id) }" :style="{ '--hue': (i * 47) % 360, '--i': i }">
           <button type="button" @click="pray(uma)">
             <span class="glass">
-              <Portrait :unit="uma" :zoom="0.46" :level="40" eager />
+              <Portrait :unit="uma" :look="session.disclosure(uma) === 'full' ? 'color' : 'gold'" :zoom="0.46" :level="40" eager anonymous />
               <i class="lead" aria-hidden="true"></i>
             </span>
             <span class="candle" aria-hidden="true"><i></i></span>
-            <span class="saint">St. {{ splitName(uma.name).base }}</span>
+            <span class="saint">St. {{ saint(uma) }}</span>
           </button>
         </li>
       </ul>

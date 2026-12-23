@@ -2,17 +2,19 @@
 import { computed, ref } from 'vue'
 import { useSession } from '../composables/useSession'
 import type { Draw, Unit } from '../types'
-import { synergiesIn } from '../eggs/lore'
+import { synergiesIn, type Synergy } from '../eggs/lore'
+import { useEggs } from '../eggs/useEggs'
 import AssetCard from './AssetCard.vue'
 import ClassGlyph from './ClassGlyph.vue'
 import UnitDetailModal from './UnitDetailModal.vue'
 import VitalLine from './VitalLine.vue'
 
 const session = useSession()
+const eggs = useEggs()
 const { state } = session
 
 /** Teams first: this is where someone opening another person's save lands. */
-const view = ref<'teams' | 'log'>('teams')
+const view = ref<'teams' | 'lost' | 'log'>('teams')
 const opened = ref<{ unit: Unit; draw: Draw; holder: string } | null>(null)
 
 const rows = computed(() =>
@@ -35,15 +37,39 @@ function decorate(draw: Draw) {
   }
 }
 
+/** Pairs count however they are split up, so each side is told who has the other half. */
+const pairs = computed(() => synergiesIn(session.drawnUnits.value))
+
 const byPlayer = computed(() =>
   state.players.map((player) => {
-    const draws = (session.drawsByPlayer.value.get(player.id) ?? []).map(decorate)
+    const all = (session.drawsByPlayer.value.get(player.id) ?? []).map(decorate)
+    const lost = all.filter((row) => row.draw.lost)
+    // Whoever can still fight comes first.
+    const draws = [...all.filter((row) => !row.draw.lost), ...lost]
     const counts: Record<number, number> = { 3: 0, 4: 0, 5: 0 }
     for (const row of draws) counts[row.rarity] = (counts[row.rarity] ?? 0) + 1
-    const synergies = synergiesIn(draws.flatMap((row) => row.unit ?? []))
-    return { player, draws, counts, synergies }
+    const synergies = pairs.value.flatMap(({ synergy, units }) => {
+      const holders = units.map((u) => session.claimedBy.value.get(u.id))
+      if (!holders.includes(player)) return []
+      const others = [...new Set(holders.filter((h) => h && h !== player).map((h) => h!.name || 'Unnamed'))]
+      return [{ synergy, units, title: others.length ? `${synergy.title}, with ${others.join(' and ')}` : synergy.title }]
+    })
+    return { player, draws, lost, counts, synergies }
   }),
 )
+
+const lostCount = computed(() => state.draws.filter((d) => d.lost).length)
+
+/** The Lost view is the same teams with only the dead showing. */
+const teams = computed(() =>
+  view.value === 'lost'
+    ? byPlayer.value.filter((t) => t.lost.length).map((t) => ({ ...t, draws: t.lost, counts: {} as Record<number, number>, synergies: [] as { synergy: Synergy; units: Unit[]; title: string }[] }))
+    : byPlayer.value,
+)
+
+function noteFor({ draw, unit }: ReturnType<typeof decorate>): string {
+  return [draw.lost && `Lost in round ${draw.lost}`, unit?.retired && 'Retired', draw.note].filter(Boolean).join('. ')
+}
 
 const totals = computed(() => {
   const counts: Record<number, number> = { 3: 0, 4: 0, 5: 0 }
@@ -65,13 +91,16 @@ const totals = computed(() => {
         </p>
         <div class="switch" role="group" aria-label="View">
           <button type="button" :aria-pressed="view === 'teams'" @click="view = 'teams'">Teams</button>
+          <button type="button" :aria-pressed="view === 'lost'" @click="view = 'lost'">Lost <b v-if="lostCount" class="num">{{ lostCount }}</b></button>
           <button type="button" :aria-pressed="view === 'log'" @click="view = 'log'">Draw log</button>
         </div>
       </div>
     </header>
 
-    <div v-if="view === 'teams'" class="teams">
-      <article v-for="(group, i) in byPlayer" :key="group.player.id" class="team" :class="{ fallen: group.player.fallen }">
+    <p v-if="view === 'lost' && !lostCount" class="none">Nobody has lost an asset yet. Open one from its team to mark it lost.</p>
+
+    <div v-else-if="view !== 'log'" class="teams">
+      <article v-for="(group, i) in teams" :key="group.player.id" class="team" :class="{ fallen: group.player.fallen }">
         <header>
           <ClassGlyph class="glyph" :name="group.player.className" />
           <div class="who">
@@ -80,23 +109,35 @@ const totals = computed(() => {
               {{ group.player.className || 'No class drawn' }}
               <strong v-if="group.player.fallen">Killed in action</strong>
             </p>
+            <p v-if="group.player.note" class="jotted">{{ group.player.note }}</p>
           </div>
           <VitalLine class="vital" :fallen="group.player.fallen" :offset="i" />
           <p class="tally">
             <span v-for="r in [5, 4, 3]" v-show="group.counts[r]" :key="r" :data-rarity="r"><b class="num">{{ group.counts[r] }}</b> {{ r }}★</span>
+            <span v-if="group.lost.length" class="gone"><b class="num">{{ group.lost.length }}</b> lost</span>
           </p>
         </header>
 
-        <p v-for="{ synergy } in group.synergies" :key="synergy.id" class="synergy">{{ synergy.title }}</p>
+        <button
+          v-for="pair in group.synergies"
+          :key="pair.synergy.id"
+          class="synergy"
+          type="button"
+          title="See it again"
+          @click="eggs.play({ id: 'synergy', synergy: pair.synergy, units: pair.units })"
+        >
+          {{ pair.title }}
+        </button>
 
         <div v-if="group.draws.length" class="cards">
           <template v-for="row in group.draws" :key="row.draw.seq">
             <AssetCard
               v-if="row.unit"
+              :class="{ lost: row.draw.lost }"
               :unit="row.unit"
               :roll="row.draw.roll || null"
               :pool-size="row.draw.poolSize || null"
-              :note="row.unit.retired ? 'Retired' : ''"
+              :note="noteFor(row)"
               stats
               @open="opened = { unit: row.unit, draw: row.draw, holder: row.playerName }"
             />
@@ -131,11 +172,13 @@ const totals = computed(() => {
               <button v-if="row.unit" type="button" class="link" @click="opened = { unit: row.unit, draw: row.draw, holder: row.playerName }">{{ row.name }}</button>
               <template v-else>{{ row.name }}</template>
               <span class="dim">{{ row.game }}</span>
+              <span v-if="row.draw.lost" class="gone"> lost in round {{ row.draw.lost }}</span>
             </td>
             <td class="rarity">{{ row.rarity ? `${row.rarity}★` : '' }}</td>
             <td class="dim">{{ row.role }}</td>
             <td class="num">{{ row.draw.bannerId }}</td>
-            <td class="num">{{ row.draw.roll }}<span v-if="row.draw.poolSize" class="dim"> of {{ row.draw.poolSize }}</span></td>
+            <td v-if="row.draw.roll" class="num">{{ row.draw.roll }}<span v-if="row.draw.poolSize" class="dim"> of {{ row.draw.poolSize }}</span></td>
+            <td v-else class="dim">By hand</td>
             <td class="dim time">{{ row.time }}</td>
           </tr>
         </tbody>
@@ -227,6 +270,21 @@ const totals = computed(() => {
   background: var(--red);
 }
 
+.who .jotted {
+  color: var(--text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.gone,
+.tally .gone b {
+  color: var(--red-soft);
+}
+
+.lost {
+  filter: grayscale(1) brightness(0.7);
+}
+
 .fallen .glyph {
   color: var(--red);
 }
@@ -243,6 +301,11 @@ const totals = computed(() => {
   font-weight: 700;
   color: var(--void);
   background: var(--yellow);
+  transition: background 0.15s;
+}
+
+.synergy:hover {
+  background: var(--white);
 }
 
 .cards {

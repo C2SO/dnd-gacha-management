@@ -304,6 +304,10 @@ option {
   background: var(--plate-solid);
 }
 
+/* Not drawn yet, so nobody gets to know. */
+[data-rarity='0'] {
+  --rarity: var(--line-bright);
+}
 [data-rarity='3'] {
   --rarity: var(--r3);
 }

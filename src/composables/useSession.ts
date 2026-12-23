@@ -1,6 +1,15 @@
 import { computed, reactive, ref, watch } from 'vue'
-import type { Draw, Player, SessionFile, Unit } from '../types'
-import { bannerFallback, buildDefaultSession, createPlayer, MAX_PLAYERS } from '../data/defaults'
+import type { Disclosure, Draw, Player, SessionFile, Unit } from '../types'
+import {
+  bannerFallback,
+  buildDefaultSession,
+  BUNDLED_CATALOG,
+  createPlayer,
+  currentBannerName,
+  MAX_PLAYERS,
+  opensBefore,
+  ROUNDS,
+} from '../data/defaults'
 import { availableByRarity, availableClasses, drawClassFrom, summonMany } from '../utils/drawEngine'
 
 const STORAGE_KEY = 'dnd-gacha-session-v1'
@@ -47,6 +56,8 @@ function assign(next: SessionFile) {
   state.players = next.players
   state.draws = next.draws
   state.dealtClasses = next.dealtClasses
+  state.round = next.round
+  state.rosterKnown = next.rosterKnown
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -99,6 +110,10 @@ function boot() {
   watch(state, persist, { deep: true })
 }
 
+function clampRound(round: unknown): number {
+  return Math.min(ROUNDS, Math.max(1, Math.floor(Number(round)) || 1))
+}
+
 /** Fills in anything an older or hand-written save left out. */
 export function migrate(input: SessionFile): SessionFile {
   const base = buildDefaultSession()
@@ -110,7 +125,7 @@ export function migrate(input: SessionFile): SessionFile {
       classes: input.settings?.classes?.length ? input.settings.classes : base.settings.classes,
       // Strip any leftover v1 rarity thresholds; banners now carry nothing but a name.
       banners: (input.settings?.banners?.length ? input.settings.banners : base.settings.banners).map(
-        (b) => ({ id: b.id, name: b.name }),
+        (b) => ({ id: b.id, name: currentBannerName(b) }),
       ),
     },
     catalog: input.catalog?.length ? input.catalog : base.catalog,
@@ -119,6 +134,7 @@ export function migrate(input: SessionFile): SessionFile {
       name: p.name ?? 'Contender',
       className: p.className ?? null,
       ...(p.fallen ? { fallen: true } : {}),
+      ...(p.note ? { note: p.note } : {}),
     })),
     // v1 draws carried `tier`/`shiftedFrom` from the old weighted d100 and no `poolSize`;
     // rarity now comes from the catalog, and a missing pool size just reads as unknown.
@@ -130,12 +146,16 @@ export function migrate(input: SessionFile): SessionFile {
       roll: d.roll ?? 0,
       poolSize: d.poolSize ?? 0,
       at: d.at ?? new Date().toISOString(),
+      ...(d.lost ? { lost: clampRound(d.lost) } : {}),
+      ...(d.note ? { note: d.note } : {}),
     })),
     // Pre-v3 saves have no dealt pile: everything currently held counts as dealt, and classes
     // redrawn away under the old reshuffle rules are (correctly) back in the deck.
     dealtClasses:
       input.dealtClasses ??
       (input.players ?? []).map((p) => p.className).filter((c): c is string => !!c),
+    round: clampRound(input.round),
+    rosterKnown: !!input.rosterKnown,
   }
 }
 
@@ -144,7 +164,12 @@ export function useSession() {
 
   const unitById = computed(() => new Map(state.catalog.map((u) => [u.id, u])))
   const playerById = computed(() => new Map(state.players.map((p) => [p.id, p])))
-  const takenUnitIds = computed(() => new Set(state.draws.map((d) => d.unitId)))
+  /** An asset is drawn at most once, so its draw is also where its fate is written down. */
+  const drawByUnit = computed(() => new Map(state.draws.map((d) => [d.unitId, d])))
+  const takenUnitIds = computed(() => new Set(drawByUnit.value.keys()))
+
+  const drawnUnits = computed(() => state.draws.flatMap((d) => unitById.value.get(d.unitId) ?? []))
+  const everythingDrawn = computed(() => state.draws.length > 0 && state.catalog.every((u) => u.retired || takenUnitIds.value.has(u.id)))
 
   /** Banners from settings, plus any banner the catalog references but settings omits. */
   const banners = computed(() => {
@@ -183,6 +208,19 @@ export function useSession() {
     return stock[3] + stock[4] + stock[5]
   }
 
+  function disclosure(unit: Unit): Disclosure {
+    if (takenUnitIds.value.has(unit.id)) return 'full'
+    return state.rosterKnown ? 'listed' : 'hidden'
+  }
+
+  function isOpen(bannerId: number): boolean {
+    return state.round >= opensBefore(bannerId)
+  }
+
+  function setRound(round: number) {
+    state.round = clampRound(round)
+  }
+
   function addPlayer(): Player | null {
     if (state.players.length >= MAX_PLAYERS) return null
     const player = createPlayer(`Contender ${state.players.length + 1}`)
@@ -217,6 +255,17 @@ export function useSession() {
     else player.fallen = true
   }
 
+  /** Losing an asset never frees it: the draw stands, so it stays off its banner for good. */
+  function toggleLost(draw: Draw) {
+    if (draw.lost) delete draw.lost
+    else draw.lost = state.round
+  }
+
+  function setNote(target: Player | Draw, note: string) {
+    if (note.trim()) target.note = note
+    else delete target.note
+  }
+
   /**
    * Deals the next class off the deck. A contender who already holds one does not put it back
    * when redrawing — that class stays spent — so across the table a class is only ever dealt
@@ -232,6 +281,29 @@ export function useSession() {
     state.dealtClasses.push(drawn)
     player.className = drawn
     return drawn
+  }
+
+  /**
+   * Puts a class on a contender by hand, or takes it away with `null`. This is the DM fixing
+   * something, not a redraw, so nothing burns: what they held goes back in the deck.
+   * A burned class can be handed out again this way, but never one that somebody else is holding.
+   */
+  function setClass(playerId: string, className: string | null): boolean {
+    const player = playerById.value.get(playerId)
+    if (!player || player.className === className) return false
+    if (className && (!state.settings.classes.includes(className) || state.players.some((p) => p.className === className))) return false
+
+    state.dealtClasses = state.dealtClasses.filter((c) => c !== className && c !== player.className)
+    if (className) state.dealtClasses.push(className)
+    player.className = className
+    return true
+  }
+
+  /** Takes a class nobody holds out of the deck, or puts a burned one back. */
+  function toggleBurned(className: string) {
+    if (state.players.some((p) => p.className === className)) return
+    if (state.dealtClasses.includes(className)) state.dealtClasses = state.dealtClasses.filter((c) => c !== className)
+    else state.dealtClasses.push(className)
   }
 
   function drawAllUnassignedClasses(): { playerId: string; className: string }[] {
@@ -251,15 +323,37 @@ export function useSession() {
     state.dealtClasses = []
   }
 
+  const lastSeq = () => state.draws.reduce((max, d) => Math.max(max, d.seq), 0)
+
+  /**
+   * Hands an asset to a contender without a roll, whatever round its banner opens in. One that is
+   * already held changes hands and keeps its notes and losses.
+   */
+  function assignAsset(unitId: number, playerId: string): boolean {
+    const unit = unitById.value.get(unitId)
+    if (!unit || !playerById.value.has(playerId)) return false
+    const draw = drawByUnit.value.get(unitId)
+    if (draw) draw.playerId = playerId
+    else {
+      state.draws.push({ seq: lastSeq() + 1, unitId, playerId, bannerId: unit.bannerId, roll: 0, poolSize: 0, at: new Date().toISOString() })
+    }
+    return true
+  }
+
+  /** Strikes a draw from the record, which puts the asset back on its banner. */
+  function releaseAsset(unitId: number) {
+    state.draws = state.draws.filter((d) => d.unitId !== unitId)
+  }
+
   function summon(playerId: string, bannerId: number, count: number) {
     const banner = banners.value.find((b) => b.id === bannerId)
-    if (!banner || !playerById.value.has(playerId)) {
+    if (!banner || !isOpen(bannerId) || !playerById.value.has(playerId)) {
       return { results: [], exhausted: true, draws: [] as Draw[] }
     }
 
     const outcome = summonMany(state.catalog, banner.id, takenUnitIds.value, count)
     const at = new Date().toISOString()
-    let seq = state.draws.reduce((max, d) => Math.max(max, d.seq), 0)
+    let seq = lastSeq()
 
     const draws: Draw[] = outcome.results.map((result) => ({
       seq: ++seq,
@@ -305,15 +399,41 @@ export function useSession() {
     return summary
   }
 
+  /**
+   * The assets that no longer match the roster this build shipped with. A save carries
+   * its own copy of the catalog, so a fix to the CSV shows up here instead of changing stats in
+   * the middle of a fight.
+   */
+  const outdatedAssets = computed(() => {
+    const current = new Map(state.catalog.filter((u) => !u.retired).map((u) => [u.id, u]))
+    const outdated: Unit[] = []
+    for (const unit of BUNDLED_CATALOG) {
+      const mine = current.get(unit.id)
+      const keys = Object.keys(unit) as (keyof Unit)[]
+      if (!mine || keys.some((key) => JSON.stringify(mine[key]) !== JSON.stringify(unit[key]))) outdated.push(unit)
+      current.delete(unit.id)
+    }
+    return [...outdated, ...current.values()]
+  })
+
+  function useBundledCatalog() {
+    return applyCatalog(BUNDLED_CATALOG.map((u) => ({ ...u })))
+  }
+
   function replaceSession(next: SessionFile) {
     assign(migrate(next))
   }
 
-  /** Wipes classes, draws and deaths but keeps the roster and catalog. */
+  /** Back to round 1 with nothing on the record. Contender names and the catalog stay. */
   function resetSession() {
     clearClasses()
-    for (const player of state.players) delete player.fallen
+    for (const player of state.players) {
+      delete player.fallen
+      delete player.note
+    }
     state.draws = []
+    state.round = 1
+    state.rosterKnown = false
   }
 
   return {
@@ -323,6 +443,9 @@ export function useSession() {
     lastSavedAt,
     unitById,
     playerById,
+    drawByUnit,
+    drawnUnits,
+    everythingDrawn,
     takenUnitIds,
     claimedBy,
     banners,
@@ -330,16 +453,27 @@ export function useSession() {
     drawsByPlayer,
     stockFor,
     remainingOn,
+    disclosure,
+    isOpen,
+    setRound,
     addPlayer,
     canRemovePlayer,
     removePlayer,
     renamePlayer,
     toggleFallen,
+    toggleLost,
+    setNote,
     drawClass,
+    setClass,
+    toggleBurned,
     drawAllUnassignedClasses,
     clearClasses,
     summon,
+    assignAsset,
+    releaseAsset,
     applyCatalog,
+    outdatedAssets,
+    useBundledCatalog,
     replaceSession,
     resetSession,
   }

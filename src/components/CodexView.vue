@@ -16,21 +16,8 @@ const roleFilter = ref<string>('all')
 const statusFilter = ref<'all' | 'available' | 'claimed' | 'retired'>('all')
 const selected = ref<Unit | null>(null)
 
-/** Undrawn assets stay blueprints until someone brings them into the arena, or asks nicely. */
-const fullColor = ref(false)
-
 const games = computed(() => [...new Set(state.catalog.map((u) => u.game))].filter(Boolean).sort())
 const roles = computed(() => [...new Set(state.catalog.map((u) => u.role))].filter(Boolean).sort())
-
-/**
- * What the tile leads with. Retirement only ever happens to a unit somebody already summoned,
- * so the claim is the more useful headline — `unit.retired` is surfaced alongside it rather
- * than replacing it, and the retired *filter* below keys off the flag directly.
- */
-function statusOf(unit: Unit): 'available' | 'claimed' | 'retired' {
-  if (session.claimedBy.value.has(unit.id)) return 'claimed'
-  return unit.retired ? 'retired' : 'available'
-}
 
 function matchesStatus(unit: Unit, filter: typeof statusFilter.value): boolean {
   switch (filter) {
@@ -45,21 +32,27 @@ function matchesStatus(unit: Unit, filter: typeof statusFilter.value): boolean {
   }
 }
 
+/** A fixed shuffle. The catalog is sorted by sponsor and rarity, which would give both away. */
+const scatter = (unit: Unit) => (unit.id * 2654435761) % 4294967296
+
+/** Filters only ever match what the card itself admits to, or they would work as an oracle. */
 const filtered = computed(() => {
   const needle = query.value.trim().toLowerCase()
-  return state.catalog.filter((unit) => {
+  const matches = state.catalog.filter((unit) => {
+    const shown = session.disclosure(unit)
     if (bannerFilter.value !== 'all' && unit.bannerId !== bannerFilter.value) return false
-    if (rarityFilter.value !== 'all' && unit.rarity !== rarityFilter.value) return false
-    if (gameFilter.value !== 'all' && unit.game !== gameFilter.value) return false
-    if (roleFilter.value !== 'all' && unit.role !== roleFilter.value) return false
+    if (rarityFilter.value !== 'all' && (shown === 'hidden' || unit.rarity !== rarityFilter.value)) return false
+    if (gameFilter.value !== 'all' && (shown !== 'full' || unit.game !== gameFilter.value)) return false
+    if (roleFilter.value !== 'all' && (shown !== 'full' || unit.role !== roleFilter.value)) return false
     if (!matchesStatus(unit, statusFilter.value)) return false
     if (!needle) return true
-    return (
-      unit.name.toLowerCase().includes(needle) ||
-      unit.game.toLowerCase().includes(needle) ||
-      unit.role.toLowerCase().includes(needle)
-    )
+    const words = shown === 'full' ? [unit.name, unit.game, unit.role] : shown === 'listed' ? [unit.name] : []
+    return words.some((word) => word.toLowerCase().includes(needle))
   })
+  if (state.rosterKnown) return matches
+  const drawn = matches.filter((u) => session.disclosure(u) === 'full')
+  const unknown = matches.filter((u) => session.disclosure(u) !== 'full')
+  return [...drawn, ...unknown.sort((a, b) => scatter(a) - scatter(b))]
 })
 
 // `retired` overlaps `claimed` by design — a retired unit is one somebody already holds.
@@ -80,8 +73,9 @@ function reset() {
 
 function noteFor(unit: Unit): string {
   const holder = session.claimedBy.value.get(unit.id)?.name
-  if (holder !== undefined) return unit.retired ? `${holder || 'Unnamed'}, retired` : holder || 'Unnamed'
-  return unit.retired ? 'Retired' : ''
+  if (holder === undefined) return unit.retired ? 'Retired' : (session.banners.value.find((b) => b.id === unit.bannerId)?.name ?? '')
+  const lost = session.drawByUnit.value.get(unit.id)?.lost
+  return [holder || 'Unnamed', lost && 'lost', unit.retired && 'retired'].filter(Boolean).join(', ')
 }
 </script>
 
@@ -91,8 +85,8 @@ function noteFor(unit: Unit): string {
       <div>
         <h1 class="page-title">Codex</h1>
         <p class="page-sub">
-          Every asset the sponsors have on file. The ones still up for draw are blueprints; the ones
-          in color already belong to someone.
+          Every asset the sponsors have on file. The ones in color already belong to someone. The
+          rest are silhouettes until somebody draws them.
         </p>
       </div>
       <dl class="totals">
@@ -139,9 +133,6 @@ function noteFor(unit: Unit): string {
 
     <div class="tools">
       <p aria-live="polite">{{ filtered.length }} of {{ state.catalog.length }} shown</p>
-      <button class="btn btn-sm" type="button" :aria-pressed="fullColor" @click="fullColor = !fullColor">
-        {{ fullColor ? 'Back to blueprints' : 'Show all in color' }}
-      </button>
     </div>
 
     <div class="grid">
@@ -150,7 +141,7 @@ function noteFor(unit: Unit): string {
         :key="unit.id"
         class="tile"
         :unit="unit"
-        :look="fullColor || statusOf(unit) !== 'available' ? 'color' : 'blueprint'"
+        :disclosure="session.disclosure(unit)"
         :note="noteFor(unit)"
         @open="selected = unit"
       />

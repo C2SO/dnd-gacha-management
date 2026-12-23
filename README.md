@@ -1,6 +1,6 @@
 # EVEN//ODDS, live from the Thunderdome
 
-A front-end-only Vue 3 app for running a cyberpunk D&D one-shot. Contenders are dealt classes,
+A front-end-only Vue 3 app for running a cyberpunk D&D mini-campaign. Contenders are dealt classes,
 corporate sponsors supply the assets they fight beside, and the ledger records who drew what,
 staged as the broadcast of a blood sport that some seasons nobody survives. No server, no database,
 no accounts: the whole session lives in the browser and travels as a single JSON file.
@@ -16,16 +16,23 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 ## What it does
 
 - **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
-  the next one, so a class is never dealt twice and nobody gets to pick. The deck at the bottom
-  shows where every class went. Contenders can be marked dead here, and revived.
+  the next one, so a class is never dealt twice and nobody gets to pick, except you: *Set class* puts one on a
+  contender by hand and returns what they held to the deck. The deck at the bottom
+  shows where every class went. Contenders can be marked dead here, and revived, and each has a
+  note for gems, level and wounds.
 - **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per
   remaining asset, so a 5★ is no rarer to draw than a 3★. Anything drawn leaves the banner **for
   everyone**. The dice roll and are saved first; then comes the build-up, face-down cards to flip,
-  and a splash for each 5★. *Skip* and *Reveal all* are always there.
-- **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Assets
-  still up for draw are blueprints; claimed ones are in color.
-- **Ledger**: each contender's team as cards, or the full draw log in order.
-- **Session**: export and import the save file, re-import `characters.csv`, rename banners, reset.
+  and a splash for each 5★. *Skip* and *Reveal all* are always there. Banner 2 stays locked until
+  round 3 and banner 3 until round 5.
+- **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Claimed
+  ones are in color. The rest are silhouettes and question marks until somebody draws them.
+- **Ledger**: each contender's team as cards, everyone's losses, or the full draw log in order.
+  Open a card to jot down its gear, mark it lost, hand it to someone else or return it to its banner. A lost asset stays on its team, grayed out, and
+  never goes back to its banner.
+- **Session**: set the next round, show or hide the names and rarities of undrawn assets, give
+  any asset to anyone without a roll, export and import the save file, re-import `characters.csv`,
+  rename banners, reset.
 
 It works on phones and desktops. Players can follow along by opening your exported file on their
 own device: use *Import session JSON*, or drop the file anywhere on the page. It opens on the teams,
@@ -33,16 +40,48 @@ and asks first if it would replace draws already recorded there. What they do in
 touches yours.
 
 There is no pity system, no reroll card, no rarity weighting, and no auto-rolled HP. HP comes from
-the CSV.
+the CSV. Gems, levels and current HP are not tracked either; that is what the notes are for.
+
+### What players can see
+
+Until an asset is drawn, the show gives away nothing but its silhouette and which banner it is on.
+That goes for the Summon stage too, and the Codex filters skip anything they would have to give away.
+Each banner's button shows up to three characters already drawn from it, in color, best first.
+*Show names and rarities* on the Session screen lifts that for the whole roster, for a table that
+has earned it. Stats, sponsor, role and full art still wait for the draw. The setting is saved in
+the session file, so players who open your export see what your screen shows.
+
+This hides things on screen, not from anyone determined: the roster is in this repo and in every
+save file.
+
+### Standing by
+
+Click **LIVE** in the header when the screen stays up but the table is busy with something else. It
+changes to **STAND BY** and the show stops filling silences: the announcer only reacts to what you
+do, and nothing appears by itself. It is remembered per browser and is not part of the save.
+
+### Rounds
+
+The *Next round* buttons on the Session screen are the only clock in the show. Move them on after
+each fight: they open banners and raise the stakes in what the announcer says. Moving back is fine,
+and locking a banner again never touches what was already drawn. Which banner opens when is set by
+`BANNER_OPENS` in [`src/data/defaults.ts`](src/data/defaults.ts).
 
 ### What the build-up tells you
 
-The color of the build-up is the best rarity in the summon, decided after the dice have landed.
-Sometimes it starts low and breaks upward. It never does the reverse: gold always pays out.
+Nothing, until it is over. There are half a dozen of them and no two in a row are the same: the lights
+cut out, the power browns out, it stalls and starts again, a wheel of colors spins down. Which one plays
+and how long it takes are picked without looking at what was drawn, in
+[`src/utils/suspense.ts`](src/utils/suspense.ts), so there is nothing to read into them.
+
+More often than not it ends by showing its color, and that color is always the best rarity in the summon.
+If there is nothing special in there, it says so. The rest of the time it keeps quiet and leaves it to
+the cards. Those bluff as well: any card can tremble, glow gold and turn out to be a 3★.
 
 ### Sound and motion
 
-All sound is synthesized in the browser; the speaker button in the header mutes it and remembers.
+All sound is synthesized in the browser: detuned synths, heavy machinery and the odd bell.
+The house rules are at the top of [`src/audio/sfx.ts`](src/audio/sfx.ts). The speaker button in the header mutes it and remembers.
 The arena is WebGL and scales itself down on slow machines. With *reduce motion* turned on in the
 operating system it holds still, and without WebGL2 it falls back to a flat grid. Everything stays
 usable either way.
@@ -50,7 +89,7 @@ usable either way.
 ### The announcer
 
 Everything the announcer says lives in [`src/data/announcer.ts`](src/data/announcer.ts), grouped by
-what just happened and how far into the session the table is. Edit it freely; nothing else depends
+what just happened and which round is coming up. Edit it freely; nothing else depends
 on the wording.
 
 There are also things hidden in the show. [docs/EASTER_EGGS.md](docs/EASTER_EGGS.md) lists them all,
@@ -59,9 +98,10 @@ so players should stay out of it.
 ### Classes are a deck, not a hat
 
 There are 12 classes and they are dealt, not drawn-and-replaced. Four contenders leave 8 in the
-deck; every redraw spends one more. A burned class is gone for the rest of the session; it stays
-listed on the Draft screen with a strikethrough so you can see where the deck went. *Clear
-classes* shuffles everything back together and starts the draft over.
+deck; every redraw spends one more. A burned class is gone unless you bring it back; it stays listed
+on the Draft screen with a strikethrough so you can see where the deck went. Each class nobody holds
+has a button there to burn it or put it back. *Clear classes* shuffles everything back together and
+starts the draft over.
 
 ### A note on rarity
 
@@ -93,6 +133,10 @@ Either way, **existing draws are never cleared**. Characters are matched on the 
 | ID only in the new CSV | Added to the pool as summonable |
 | ID gone, nobody had pulled them | Removed |
 | ID gone, but someone already pulled them | Kept and marked **retired** — out of the pool, still in the codex and ledger |
+
+A save carries its own copy of the roster, so a CSV fix that has been deployed does not change
+stats in a session that is already running. The Session screen says when the two differ and offers
+to update; it never does so by itself, and it will also point out assets you imported yourself.
 
 Because identity is the `ID` column, you can rename a character freely without breaking history.
 Changing an `ID`, on the other hand, makes it a different character.
@@ -140,23 +184,27 @@ where storage is blocked it warns that only exports will persist.
   "savedAt": "2026-07-25T21:00:00.000Z",
   "settings": {
     "classes": ["Barbarian", "..."],
-    "banners": [{ "id": 1, "name": "Opening Act" }]   // name only, nothing to weight
+    "banners": [{ "id": 1, "name": "Budget Cuts" }]   // name only, nothing to weight
   },
   "catalog": [{ "id": 1, "name": "Rawiyah", "bannerId": 1, "rarity": 3, "...": "..." }],
   "players": [
-    { "id": "contender-…", "name": "Contender 1", "className": "Rogue" },
+    { "id": "contender-…", "name": "Contender 1", "className": "Rogue", "note": "600 gems, level 4" },   // optional
     { "id": "contender-…", "name": "Contender 2", "className": "Monk", "fallen": true }   // only present once dead
   ],
   "dealtClasses": ["Rogue", "Monk"],   // dealt, including classes since burned by a redraw
+  "round": 3,   // the round coming up, 1 to 5
+  "rosterKnown": false,   // true while names and rarities of undrawn assets are showing
   "draws": [
     {
       "seq": 1,
       "unitId": 4,
       "playerId": "contender-…",
       "bannerId": 1,
-      "roll": 17,       // face rolled
+      "roll": 17,       // face rolled, or 0 for one handed over without a roll
       "poolSize": 30,   // faces on the die, i.e. assets available at the time
-      "at": "2026-07-25T21:00:00.000Z"
+      "at": "2026-07-25T21:00:00.000Z",
+      "lost": 2,                    // only present once lost: the round it happened in
+      "note": "Signature Weapon"    // optional
     }
   ]
 }
@@ -167,7 +215,8 @@ CSV updates past ledger entries too.
 
 Older save files still load. A `version: 1` file has its banner thresholds and per-draw rarity
 fields dropped; a pre-`version: 3` file has its dealt-class pile reconstructed from whatever the
-contenders were holding. Everything else is preserved either way.
+contenders were holding. A file with no `round` starts at round 1 with every draw intact. Banners
+still called by an old default name take the new one. Everything else is preserved either way.
 
 ## Running it locally
 

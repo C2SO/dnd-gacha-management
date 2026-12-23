@@ -1,37 +1,49 @@
 /**
  * Everything the announcer can say. Edit freely: nothing else in the app depends on the wording.
  *
- * `{name}` becomes the contender in question. Lines are grouped by what just happened, then by
- * how far into the session the table is: the announcer starts out selling the show and gets
- * steadily more interested in the people in it.
+ * He is in his mid-fifties, has called 23 of the 41 seasons, and it is all for the audience. He
+ * revels in it, he never raises his voice, and he is always taking notes. He does not lie.
+ *
+ * Lines are grouped by what just happened, then by how high the stakes are. `{name}` becomes the
+ * contender in question. Lines about an asset can also use `{asset}`, `{round}` (the one it was
+ * lost in) and `{count}` (how many that contender has lost so far).
  */
 
-export type Cue = 'idle' | 'five' | 'jackpot' | 'dud' | 'draw' | 'death' | 'revive' | 'class'
-export type Act = 'showtime' | 'warming' | 'personal'
+export type Cue = 'idle' | 'five' | 'jackpot' | 'dud' | 'draw' | 'death' | 'revive' | 'class' | 'lost' | 'back' | 'full'
+/** Low stakes, then the money, then the night nobody gets to see twice. */
+export type Stakes = 'low' | 'money' | 'once'
 
-/** Total draws at which each act begins. */
-export const ACTS: { act: Act; from: number }[] = [
-  { act: 'personal', from: 36 },
-  { act: 'warming', from: 14 },
-  { act: 'showtime', from: 0 },
+/** The upcoming round at which each kind of night begins. */
+export const STAKES: { stakes: Stakes; from: number }[] = [
+  { stakes: 'once', from: 5 },
+  { stakes: 'money', from: 3 },
+  { stakes: 'low', from: 1 },
 ]
 
-export const LINES: Record<Cue, Record<Act, string[]>> = {
+export const LINES: Record<Cue, Record<Stakes, string[]>> = {
   idle: {
-    showtime: [
+    low: [
       'Welcome back to the Thunderdome! If you’re just joining us, so are they.',
       'Take your time, contenders. The clock is decorative. The exits are too.',
       'A reminder that flash photography may startle whatever is under the floor.',
       'Four walked in. The house always wonders who mops up.',
       'Tonight’s broadcast is brought to you by the lowest bidder.',
+      'Early rounds, small bets, big smiles. Pace yourselves, everyone. I always do.',
+      'I write everything down, you know. Twenty-three seasons of it. The handwriting is exquisite.',
     ],
-    warming: [
+    money: [
+      'The betting windows have asked for more betting windows!',
+      'Listen to that crowd! You can’t buy that. You can charge for it, though, and we do.',
+      'Somebody just bet their house on this. Somebody else just bet that same house.',
       'You’re quieter than last season’s lot. They were chatty. Right up to the end.',
-      'I’ve called forty seasons. You learn to spot the ones worth watching.',
+      'I’ve called twenty-three seasons. You learn to spot the ones worth watching.',
       'Somebody down there keeps looking at the cameras. Good instinct.',
       'I do love this bit. Everyone still thinks it’s about the draws.',
     ],
-    personal: [
+    once: [
+      'Two hundred and fifty years this building has stood, and I wouldn’t trade one of them for tonight!',
+      'Tell your children you were here! Tell them what the seats cost, too.',
+      'You will only ever see this once. Some of you down there, especially.',
       'I’ve been keeping notes on each of you. Handwritten. It’s more respectful.',
       'Such a strong team. It would be a shame if someone had been preparing for it.',
       'Do you know, I haven’t been down on the arena floor in years. I do miss it.',
@@ -39,39 +51,79 @@ export const LINES: Record<Cue, Record<Act, string[]>> = {
     ],
   },
   five: {
-    showtime: ['A five-star! {name}, wave to the people who bet against you!', 'Gold on the grid! Somebody check that die. No? Fine. Gold on the grid!'],
-    warming: ['Another five-star for {name}. I’m updating my notes.', 'Gold for {name}. That one might actually hurt somebody.'],
-    personal: ['Lovely. I was hoping {name} would bring that one.', '{name}, you’re collecting all the ones I asked for.'],
+    low: ['A five-star! {name}, wave to the people who bet against you!', 'Gold on the grid! Somebody check that die. No? Fine. Gold on the grid!'],
+    money: [
+      'Another five-star for {name}. I’m updating my notes.',
+      'Gold for {name}! The odds board just caught fire, and I have never been happier!',
+      'Gold for {name}. That one might actually hurt somebody.',
+    ],
+    once: [
+      'Gold, tonight of all nights! {name}, take a bow. Take two, they paid for two.',
+      'Lovely. I was hoping {name} would bring that one.',
+      '{name}, you’re collecting all the ones I asked for.',
+    ],
   },
   jackpot: {
-    showtime: ['More than one five-star in a single summon! The accountants are screaming!'],
-    warming: ['{name} just drew an army. The crowd is thrilled. I’m thrilled. This is my thrilled voice.'],
-    personal: ['Good. Good! It’s no fun otherwise.'],
+    low: ['More than one five-star in a single summon! The accountants are screaming!'],
+    money: ['{name} just drew an army. The crowd is thrilled. I’m thrilled. This is my thrilled voice.'],
+    once: ['Good. Good! It’s no fun otherwise.'],
   },
   dud: {
-    showtime: ['All three-stars. Statistically fine. Emotionally, less so.', 'And nothing! Give {name} a hand, they’ll need a spare.'],
-    warming: ['Oh, {name}. The odds are even. You’re just unlucky.'],
-    personal: ['I’d offer {name} a redraw, but I’d hate to look soft.'],
+    low: ['All three-stars. Statistically fine. Emotionally, less so.', 'And nothing! Give {name} a hand, they’ll need a spare.'],
+    money: ['Oh, {name}. The odds are even. You’re just unlucky.', 'All three-stars! Somewhere, a very smart bettor is dancing.'],
+    once: ['I’d offer {name} a redraw, but I’d hate to look soft.'],
   },
   draw: {
-    showtime: ['New blood on the grid for {name}!', 'The sponsors have spoken, and they said “sure, why not.”'],
-    warming: ['Noted, {name}. Noted.'],
-    personal: ['Yes. That one I can work with.'],
+    low: ['New blood on the grid for {name}!', 'The sponsors have spoken, and they said “sure, why not.”'],
+    money: ['Noted, {name}. Noted.', 'The board has already priced that in, {name}.'],
+    once: ['Yes. That one I can work with.', 'Look at that, {name}. They’ll be talking about that one for years.'],
   },
   death: {
-    showtime: ['And {name} is down! What a career. Eleven minutes, was it?', 'We’ve lost {name}. The gift shop has not.'],
-    warming: ['Goodbye, {name}. I had you going out later than that.'],
-    personal: ['Oh, {name}. I was saving you.'],
+    low: ['And {name} is down! What a career. Eleven minutes, was it?', 'We’ve lost {name}. The gift shop has not.'],
+    money: ['Goodbye, {name}. I had you going out later than that.', 'There goes {name}, and there goes somebody’s rent!'],
+    once: ['Oh, {name}. I was saving you.', 'And {name} falls, on the biggest night there is! You couldn’t write it. I did, but you couldn’t.'],
   },
   revive: {
-    showtime: ['{name} is back! Refunds are not!'],
-    warming: ['{name} got up. Nobody gets up. Interesting.'],
-    personal: ['Welcome back, {name}. I left your page open.'],
+    low: ['{name} is back! Refunds are not!'],
+    money: ['{name} got up. Nobody gets up. Interesting.'],
+    once: ['Welcome back, {name}. I left your page open.'],
   },
   class: {
-    showtime: ['The deck has spoken. The deck does not take feedback.'],
-    warming: ['Funny how those classes fell. Funny to me, anyway.'],
-    personal: ['I know exactly what to do with that lineup.'],
+    low: ['The deck has spoken. The deck does not take feedback.'],
+    money: ['Funny how those classes fell. Funny to me, anyway.'],
+    once: ['I know exactly what to do with that lineup.'],
+  },
+  lost: {
+    low: [
+      '{asset} is down! Let’s hear it for {asset}! That’s enough.',
+      'We’ve lost {asset}. The sponsor has been notified by invoice.',
+      '{asset}, round {round}. Don’t worry, I’ve made a note.',
+    ],
+    money: [
+      'That’s {count} gone for {name}. I have every one of them written down.',
+      'There goes {asset}! Half of you just got rich. The other half, please remain seated.',
+      'Oh, the crowd liked that one. They’ll like the replay more.',
+    ],
+    once: [
+      'Goodnight, {asset}. Beautifully done. I’ll look after the details.',
+      'That’s {count} gone, {name}. I haven’t forgotten a single one.',
+      'And {asset} goes out on the biggest night of all! I’d have paid to see that. Don’t tell anyone.',
+    ],
+  },
+  /** Every asset on every banner is out. */
+  full: {
+    low: ['That’s the whole roster already! The sponsors are checking behind the sofa.'],
+    money: ['Every last one of them, drawn! I’m going to need a bigger notebook.'],
+    once: ['Everyone is here. Every single one. You have no idea how long I’ve wanted to say that.'],
+  },
+  back: {
+    low: ['{asset} is back on the grid! The sponsor has been invoiced again.'],
+    money: ['{asset} returns! Nobody had money on that. I checked.'],
+    once: [
+      'I remember that one. Round {round}. Rough draw.',
+      'Oh, {asset}. How nice to see that one again.',
+      '{asset}, round {round}. I kept the page.',
+    ],
   },
 }
 

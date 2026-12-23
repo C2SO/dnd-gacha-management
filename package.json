@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Front-end only show for a cyberpunk D&D one-shot: class draft, even-odds summons, codex and ledger.",
+  "description": "Front-end only show for a cyberpunk D&D mini-campaign: class draft, even-odds summons, codex and ledger.",
   "engines": {
     "node": ">=22.18"
   },

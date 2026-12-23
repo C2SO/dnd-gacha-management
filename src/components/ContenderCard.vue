@@ -12,13 +12,15 @@ const props = withDefaults(
     player: Player
     /** All class names, used purely as flicker fodder during the reveal. */
     pool: string[]
+    /** Where every class is, for setting one by hand. */
+    deck: { name: string; holder: string | null; state: string }[]
     canRemove?: boolean
     canDraw?: boolean
     index?: number
   }>(),
   { canRemove: false, canDraw: true, index: 0 },
 )
-defineEmits<{ rename: [name: string]; draw: []; remove: []; fall: [] }>()
+defineEmits<{ rename: [name: string]; note: [text: string]; assign: [className: string | null]; draw: []; remove: []; fall: [] }>()
 
 const display = ref<string | null>(props.player.className)
 const rolling = ref(false)
@@ -84,6 +86,25 @@ watch(
         Remove
       </button>
     </div>
+
+    <textarea
+      :value="player.note"
+      rows="2"
+      maxlength="400"
+      placeholder="Notes: gems, level, wounds"
+      :aria-label="`Notes for ${player.name || 'this contender'}`"
+      @input="$emit('note', ($event.target as HTMLTextAreaElement).value)"
+    ></textarea>
+
+    <label class="row assign">
+      <span>Set class</span>
+      <select :value="player.className ?? ''" @change="$emit('assign', ($event.target as HTMLSelectElement).value || null)">
+        <option value="">None</option>
+        <option v-for="c in deck" :key="c.name" :value="c.name" :disabled="c.state === 'held' && c.name !== player.className">
+          {{ c.name }}{{ c.state === 'burned' ? ', burned' : c.state === 'held' && c.name !== player.className ? `, held by ${c.holder}` : '' }}
+        </option>
+      </select>
+    </label>
 
     <div class="row">
       <button
@@ -185,6 +206,21 @@ input {
   min-width: 0;
   font-size: 1.1rem;
   font-weight: 600;
+}
+
+textarea {
+  resize: vertical;
+}
+
+.assign {
+  align-items: center;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.assign select {
+  flex: 1;
+  min-width: 0;
 }
 
 .grow {

@@ -26,10 +26,26 @@ export const DND_CLASSES = [
  * which assets are on offer together. Names are editable in the Session tab.
  */
 export const DEFAULT_BANNERS: Banner[] = [
-  { id: 1, name: 'Opening Act' },
-  { id: 2, name: 'Prime Time' },
-  { id: 3, name: 'Main Event' },
+  { id: 1, name: 'Budget Cuts' },
+  { id: 2, name: 'Hazard Pay' },
+  { id: 3, name: 'Act of God' },
 ]
+
+/** What the banners used to be called. A save that never renamed them moves on to the new names. */
+const FORMER_NAMES = ['Opening Act', 'Prime Time', 'Main Event']
+
+export function currentBannerName({ id, name }: Banner): string {
+  return FORMER_NAMES[id - 1] === name ? (DEFAULT_BANNERS.find((b) => b.id === id)?.name ?? name) : name
+}
+
+export const ROUNDS = 5
+
+/** The round each banner opens before. A banner not listed here is open from the start. */
+const BANNER_OPENS: Record<number, number> = { 2: 3, 3: 5 }
+
+export function opensBefore(bannerId: number): number {
+  return BANNER_OPENS[bannerId] ?? 1
+}
 
 export const DEFAULT_PLAYER_COUNT = 4
 export const MAX_PLAYERS = DND_CLASSES.length
@@ -81,6 +97,8 @@ export function buildDefaultSession(): SessionFile {
     players: Array.from({ length: DEFAULT_PLAYER_COUNT }, (_, i) => createPlayer(`Contender ${i + 1}`)),
     draws: [],
     dealtClasses: [],
+    round: 1,
+    rosterKnown: false,
   }
 }
 
