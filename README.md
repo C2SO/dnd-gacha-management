@@ -44,6 +44,7 @@ the CSV. Gems, levels and current HP are not tracked either; that is what the no
 
 Until an asset is drawn, the show gives away nothing but its silhouette and which banner it is on.
 That goes for the Summon stage too, and the Codex filters skip anything they would have to give away.
+Each banner's button shows up to three characters already drawn from it, in color, best first.
 *Show names and rarities* on the Session screen lifts that for the whole roster, for a table that
 has earned it. Stats, sponsor, role and full art still wait for the draw. The setting is saved in
 the session file, so players who open your export see what your screen shows.
@@ -71,8 +72,8 @@ Sometimes it starts low and breaks upward. It never does the reverse: gold alway
 
 ### Sound and motion
 
-All sound is synthesized in the browser: detuned synths, heavy machinery and a stadium full of
-people. The speaker button in the header mutes it and remembers.
+All sound is synthesized in the browser: detuned synths, heavy machinery and the odd bell.
+The house rules are at the top of [`src/audio/sfx.ts`](src/audio/sfx.ts). The speaker button in the header mutes it and remembers.
 The arena is WebGL and scales itself down on slow machines. With *reduce motion* turned on in the
 operating system it holds still, and without WebGL2 it falls back to a flat grid. Everything stays
 usable either way.

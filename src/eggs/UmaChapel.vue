@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { MOODS } from '../arena/moods'
 import { setSceneMood } from '../arena/useArena'
-import { sfx } from '../audio/sfx'
+import { hush, sfx } from '../audio/sfx'
 import OverlayShell from '../components/OverlayShell.vue'
 import Portrait from '../components/Portrait.vue'
 import { useSession } from '../composables/useSession'
@@ -31,7 +31,10 @@ onMounted(() => {
   setSceneMood(MOODS.chapel, 2)
   sfx.organ()
 })
-onBeforeUnmount(() => setSceneMood(null))
+onBeforeUnmount(() => {
+  setSceneMood(null)
+  hush('chapel', 0.6)
+})
 </script>
 
 <template>

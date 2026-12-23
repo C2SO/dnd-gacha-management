@@ -75,7 +75,16 @@ function castOf(id: number): Unit[] {
   return top(left.length ? left : pool)
 }
 const cast = computed(() => castOf(bannerId.value))
-const faces = computed(() => new Map(session.banners.value.map((b) => [b.id, castOf(b.id)[0]])))
+
+/** A banner is fronted by whoever has been drawn from it, best first. Until then, by a silhouette. */
+function facesOf(id: number): Unit[] {
+  const drawn = state.draws.flatMap((d) => session.unitById.value.get(d.unitId) ?? []).filter((u) => u.bannerId === id)
+  const best = drawn.reverse().sort((a, b) => b.rarity - a.rarity)
+  return best.length ? best.slice(0, 3) : castOf(id).slice(0, 1)
+}
+const faces = computed(() => new Map(session.banners.value.map((b) => [b.id, facesOf(b.id)])))
+/** Narrower slices need to move in closer to keep the faces the same size. */
+const FACE_ZOOM = [0.44, 0.66, 0.92]
 
 interface Show {
   key: number
@@ -177,8 +186,17 @@ async function again() {
           :aria-pressed="b.id === bannerId"
           @click="pick(() => (bannerId = b.id))"
         >
-          <span v-if="faces.get(b.id)" class="face">
-            <Portrait :unit="faces.get(b.id)!" :look="session.disclosure(faces.get(b.id)!) === 'full' ? 'color' : 'blueprint'" :zoom="0.44" :level="46" anonymous />
+          <span class="faces">
+            <Portrait
+              v-for="(unit, i) in faces.get(b.id)"
+              :key="unit.id"
+              :class="{ spare: i === 2 }"
+              :unit="unit"
+              :look="session.disclosure(unit) === 'full' ? 'color' : 'blueprint'"
+              :zoom="FACE_ZOOM[(faces.get(b.id)?.length ?? 1) - 1]"
+              :level="46"
+              anonymous
+            />
           </span>
           <b>{{ b.name }}</b>
           <span>{{ standing(b.id) }}</span>
@@ -332,7 +350,7 @@ h1 {
   border-style: dashed;
 }
 
-.banner.locked .face {
+.banner.locked .faces {
   opacity: 0.35;
 }
 
@@ -353,9 +371,20 @@ h1 {
   color: var(--text-dim);
 }
 
-.face {
+.faces {
   position: absolute;
   inset: 0 0 0 46%;
+  display: flex;
+  mask-image: linear-gradient(90deg, transparent, #000 22%);
+}
+
+.faces > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.faces > * + * {
+  border-left: 2px solid var(--void);
 }
 
 .survivors {
@@ -595,6 +624,11 @@ h1 {
   .banner b {
     font-size: 1rem;
     max-width: 5.4rem;
+  }
+
+  /* Room for two faces here, not three. */
+  .spare {
+    display: none;
   }
 
   .stage {
