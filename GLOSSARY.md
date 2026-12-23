@@ -8,13 +8,17 @@ fight alongside, and everything drawn is on the record.
 ### The show
 
 **Thunderdome**:
-The blood sport the one-shot takes place in, presented to its spectators as cheerful, harmless
-entertainment. The violence is never hidden, only mentioned in the fine print.
+The blood sport the one-shot takes place in, broadcast live to spectators who love it. It is
+openly lethal, and some seasons have no survivors.
 _Avoid_: Terminal, arena
 
 **Contender**:
 A person competing in the **Thunderdome**, played by someone at the table.
 _Avoid_: Player, user
+
+**Announcer**:
+The voice of the **Thunderdome** broadcast, who speaks to **Contenders** and spectators alike.
+_Avoid_: Host, mascot
 
 **Sponsor**:
 The franchise an **Asset** comes from.
