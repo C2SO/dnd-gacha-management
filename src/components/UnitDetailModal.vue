@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { Unit } from '../types'
 import { splitName } from '../utils/unitPresentation'
 import { useAnnouncer } from '../composables/useAnnouncer'
@@ -31,6 +31,20 @@ onMounted(sfx.open)
 function close() {
   sfx.close()
   emit('close')
+}
+
+function handTo(playerId: string) {
+  session.assignAsset(props.unit.id, playerId)
+  sfx.select()
+  emit('close')
+}
+
+/** Asks twice, because the note and the ledger entry go with it. */
+const returning = ref(false)
+function giveBack() {
+  if (!returning.value) return (returning.value = true)
+  session.releaseAsset(props.unit.id)
+  close()
 }
 
 /** Closes afterwards: mid-fight this is a two-tap job, and the announcer needs the room. */
@@ -68,6 +82,7 @@ function toggleLost() {
         <p class="facts">
           {{ unit.role }} from {{ unit.game }}, banner {{ unit.bannerId }}.
           <template v-if="roll !== null">Rolled {{ poolSize ? `${roll} of ${poolSize}` : roll }}.</template>
+          <template v-else-if="draw && !draw.roll">Handed over, not rolled.</template>
           {{ ' ' }}<strong v-if="claimedBy">Fights for {{ claimedBy }}.</strong>
           {{ ' ' }}<strong v-if="unit.retired" class="retired">Retired: out of the draw pool.</strong>
           {{ ' ' }}<strong v-if="draw?.lost" class="retired">Lost in round {{ draw.lost }}.</strong>
@@ -84,6 +99,17 @@ function toggleLost() {
           ></textarea>
           <button class="btn" :class="{ 'btn-danger': !draw.lost }" type="button" @click="toggleLost">
             {{ draw.lost ? 'Revive' : 'Mark lost' }}
+          </button>
+        </div>
+        <div v-if="draw" class="record hands">
+          <label>
+            <span>Fights for</span>
+            <select :value="draw.playerId" @change="handTo(($event.target as HTMLSelectElement).value)">
+              <option v-for="p in session.state.players" :key="p.id" :value="p.id">{{ p.name || 'Unnamed' }}</option>
+            </select>
+          </label>
+          <button class="btn" :class="{ 'btn-danger': returning }" type="button" @click="giveBack">
+            {{ returning ? 'Really return it?' : 'Return to banner' }}
           </button>
         </div>
 
@@ -171,6 +197,21 @@ h2 {
   display: flex;
   gap: var(--sp-3);
   margin-bottom: var(--sp-4);
+}
+
+.hands label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.hands select {
+  flex: 1;
+  min-width: 0;
 }
 
 .record textarea {

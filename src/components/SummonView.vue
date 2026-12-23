@@ -6,8 +6,9 @@ import { useAnnouncer } from '../composables/useAnnouncer'
 import { opensBefore } from '../data/defaults'
 import { MAX_PULLS, type DrawResult } from '../utils/drawEngine'
 import { sfx } from '../audio/sfx'
-import { isHaruUrara, isUma, synergiesIn } from '../eggs/lore'
+import { isHaruUrara, isUma } from '../eggs/lore'
 import PityAndGems from '../eggs/PityAndGems.vue'
+import { useCelebrations } from '../eggs/useCelebrations'
 import { useEggs } from '../eggs/useEggs'
 import HeroStage from './HeroStage.vue'
 import PoolMeter from './PoolMeter.vue'
@@ -19,6 +20,7 @@ const session = useSession()
 const { state } = session
 const eggs = useEggs()
 const announcer = useAnnouncer()
+const celebrations = useCelebrations()
 
 const playerId = ref(state.players[0]?.id ?? '')
 const bannerId = ref(session.banners.value[0]?.id ?? 1)
@@ -127,13 +129,10 @@ interface Show {
   results: DrawResult[]
   player: Player
   banner: Banner
-  /** Synergies the team already had, so only new ones are announced. */
-  known: Set<string>
+  /** Plays whatever this summon completed. Set up before it, called once the cards are up. */
+  celebrate: () => boolean
 }
 const show = shallowRef<Show | null>(null)
-
-const teamOf = (id: string) =>
-  (session.drawsByPlayer.value.get(id) ?? []).flatMap((d) => session.unitById.value.get(d.unitId) ?? [])
 
 function pick(change: () => void) {
   sfx.select()
@@ -142,7 +141,7 @@ function pick(change: () => void) {
 
 function summon() {
   if (!canSummon.value || !player.value || !banner.value) return sfx.deny()
-  const known = new Set(synergiesIn(teamOf(playerId.value)).map((s) => s.synergy.id))
+  const celebrate = celebrations.snapshot()
   // The draw is rolled and recorded here, before a single particle moves.
   const outcome = session.summon(playerId.value, bannerId.value, count.value)
   if (!outcome.results.length) return
@@ -151,7 +150,7 @@ function summon() {
     results: outcome.results,
     player: player.value,
     banner: banner.value,
-    known,
+    celebrate,
   }
 }
 
@@ -167,16 +166,15 @@ function onRevealed(celebrated: ReadonlySet<number>) {
   const umas = units.filter(isUma)
   if (umas.length >= 3) eggs.play({ id: 'stampede', units: umas })
 
-  for (const { synergy, units: members } of synergiesIn(teamOf(current.player.id))) {
-    if (!current.known.has(synergy.id)) eggs.play({ id: 'synergy', synergy, units: members })
-  }
-  if (!session.remainingOn(current.banner.id)) eggs.play({ id: 'off-air', banner: current.banner })
+  const full = current.celebrate()
 
   const fives = units.filter((u) => u.rarity === 5).length
   const dud = units.length > 2 && units.every((u) => u.rarity === 3)
-  const comment = () => announcer.cue(fives > 1 ? 'jackpot' : fives ? 'five' : dud ? 'dud' : 'draw', current.player.name)
+  const comment = () => announcer.cue(full ? 'full' : fives > 1 ? 'jackpot' : fives ? 'five' : dud ? 'dud' : 'draw', current.player.name)
   // Phones have no room for a heckler beside five cards, so the remark waits for the exit.
   if (matchMedia('(max-width: 860px)').matches) remark = comment
+  // Credits get to finish before anybody talks over them.
+  else if (full) void eggs.quiet().then(comment)
   else comment()
 }
 
@@ -264,9 +262,9 @@ async function again() {
           :key="n"
           type="button"
           class="num"
-          :class="{ on: count === n }"
-          :aria-pressed="count === n"
-          :disabled="n > Math.max(1, remaining)"
+          :class="{ on: remaining && count === n }"
+          :aria-pressed="remaining > 0 && count === n"
+          :disabled="n > remaining"
           :aria-label="`${n} ${n === 1 ? 'draw' : 'draws'}`"
           @click="pick(() => (pullCount = n))"
         >

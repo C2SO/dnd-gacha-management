@@ -21,6 +21,7 @@ const SCENES = {
   'first-place': defineAsyncComponent(() => import('./FirstPlace.vue')),
   stampede: defineAsyncComponent(() => import('./UmaStampede.vue')),
   'off-air': defineAsyncComponent(() => import('./OffAir.vue')),
+  'full-house': defineAsyncComponent(() => import('./FullHouse.vue')),
 }
 const active = computed(() => (eggs.scene.value ? SCENES[eggs.scene.value.id] : null))
 

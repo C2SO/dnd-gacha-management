@@ -92,7 +92,7 @@ export function toggleMuted() {
 
 /* ---------- channels ---------- */
 
-type Channel = 'chapel' | 'prayer' | 'moment' | 'buzzer' | 'booth'
+type Channel = 'music' | 'prayer' | 'moment' | 'build' | 'buzzer' | 'booth'
 const onAir = new Map<Channel, GainNode[]>()
 
 /** Fades out whatever a channel is playing. */
@@ -274,12 +274,26 @@ export const sfx = {
   open: () => synth({ notes: [73.4, 110], glide: 1.5, dur: 0.24, gain: 0.17, cutoff: 200, sweep: 1500, attack: 0.08 }),
   close: () => synth({ notes: [110, 164.8], glide: 0.67, dur: 0.2, gain: 0.15, cutoff: 1300, sweep: 160, attack: 0.01 }),
 
-  /** The build-up: a turbine under the floor. A gold one brings a second one up with it. */
-  charge(seconds: number, rarity = 3) {
-    synth({ notes: [36.7, 73.4], glide: 1.5, dur: seconds, gain: 0.23, cutoff: 90, sweep: 1200, q: 2, attack: seconds * 0.8 })
-    if (rarity === 5) synth({ notes: [110, 146.8], glide: 1.5, dur: seconds, gain: 0.04, cutoff: 150, sweep: 1300, attack: seconds * 0.85 })
-    ;[0, 0.36, 0.64, 0.84].forEach((share, i) => thud({ f: 80, to: 42, at: share * seconds, dur: 0.18, gain: 0.13 + i * 0.03 }))
-  },
+  /** The build-up: a turbine under the floor. It sounds the same whatever is coming. */
+  charge: (seconds: number) =>
+    solo('build', () => {
+      synth({ notes: [36.7, 73.4], glide: 1.6, dur: seconds, gain: 0.23, cutoff: 90, sweep: 1300, q: 2, attack: seconds * 0.8 })
+      ;[0, 0.3, 0.54, 0.73, 0.87].forEach((share, i) => thud({ f: 80, to: 42, at: share * seconds, dur: 0.18, gain: 0.12 + i * 0.03 }))
+    }),
+  /** The lights are out. Two heartbeats, and nothing else. */
+  hold: () =>
+    solo('build', () => {
+      heartbeat(0.12, 0.26)
+      heartbeat(0.66, 0.32)
+    }),
+  /** A card that will not lie still. Each step up is tighter than the last. */
+  tease: (rarity: number) =>
+    solo('build', () => {
+      if (rarity <= 3) return thud({ f: 105, to: 58, dur: 0.1, gain: 0.12 })
+      const gold = rarity === 5
+      synth({ notes: gold ? [146.8, 220, 293.7] : [110, 164.8], glide: 1.12, dur: gold ? 1.1 : 0.8, gain: gold ? 0.09 : 0.08, attack: gold ? 0.9 : 0.6, cutoff: 200, sweep: gold ? 2200 : 1200 })
+      ;(gold ? [0, 0.3, 0.55, 0.76, 0.92] : [0, 0.36]).forEach((at) => thud({ f: 92, to: 50, at, dur: 0.12, gain: 0.16 }))
+    }),
   tick: (step: number) => flick({ f: 1400 + step * 60, dur: 0.014, gain: 0.11 }),
   /** A die settling: a clamp closing. */
   lock(index: number) {
@@ -293,13 +307,12 @@ export const sfx = {
     synth({ notes: rarity === 5 ? [146.8, 293.7, 349.2, 440] : [110, 220, 261.6, 329.6], dur: 0.75, gain: 0.1, cutoff: 500, sweep: 2600, voices: 4, echo: 0.25 })
   },
   deal: (index: number) => flick({ f: 1900, at: index * 0.08, dur: 0.045, gain: 0.16 }),
-  /** Plain for a 3★, a chord for a 4★, and for a 5★ a breath held before the splash. */
+  /** Plain for a 3★ and a chord for a 4★. A 5★ stays quiet, because the splash is right behind it. */
   flip(rarity: number) {
     flick({ f: 1500, dur: 0.05, gain: 0.18 })
     thud({ f: 125, to: 50, at: 0.05, dur: 0.13, gain: 0.26 })
     if (rarity === 3) synth({ notes: [73.4, 146.8], at: 0.06, dur: 0.24, gain: 0.1, cutoff: 1300, sweep: 170 })
     if (rarity === 4) synth({ notes: [73.4, 146.8, 220, 329.6], at: 0.06, dur: 0.75, gain: 0.13, cutoff: 2400, sweep: 280, voices: 4, echo: 0.2 })
-    if (rarity === 5) synth({ notes: [146.8, 220], at: 0.05, dur: 0.6, gain: 0.08, cutoff: 200, sweep: 1400, attack: 0.5 })
   },
   /** A deep drop, a warm chord opening up, and three lights coming on above it. */
   fiveStar: () =>
@@ -368,7 +381,7 @@ export const sfx = {
    * pad breathing behind it and glass bells answering from up in the rafters. Nothing pulses.
    */
   organ: () =>
-    solo('chapel', () => {
+    solo('music', () => {
       const BAR = 1.5
       const bars = [[131, 262, 330, 392], [110, 220, 262, 330], [87, 175, 220, 262], [98, 196, 247, 294], [131, 262, 330, 523]]
       bars.forEach((notes, bar) => {
@@ -384,6 +397,19 @@ export const sfx = {
         // Two notes from the chord, an octave or two up, falling between the changes.
         bell({ f: notes[2] * 4, at: at + 0.5, dur: 1.3, gain: 0.022, echo: 0.6 })
         bell({ f: notes[3] * 2, at: at + 1, dur: 1.3, gain: 0.026, echo: 0.6 })
+      })
+    }),
+  /** Names going by. Four chords, unhurried, and a bell for each. */
+  credits: () =>
+    solo('music', () => {
+      const BAR = 3
+      const bars = [[146.8, 220, 293.7, 349.2], [116.5, 233.1, 293.7, 349.2], [174.6, 220, 261.6, 349.2], [130.8, 196, 261.6, 329.6]]
+      ;[...bars, ...bars, bars[0]].forEach((notes, bar) => {
+        const at = bar * BAR
+        synth({ notes, at, dur: BAR + 0.9, gain: 0.06, attack: 0.9, hold: 1, cutoff: 350, sweep: 1000, spread: 6, echo: 0.35 })
+        sine({ f: notes[0] / 2, at, dur: BAR + 0.4, gain: 0.1, attack: 0.4, hold: 1.2 })
+        bell({ f: notes[3] * 2, at: at + 0.75, dur: 1.8, gain: 0.03, echo: 0.6 })
+        bell({ f: notes[2] * 2, at: at + 1.5, dur: 1.8, gain: 0.026, echo: 0.6 })
       })
     }),
   /**

@@ -35,6 +35,9 @@ function decorate(draw: Draw) {
   }
 }
 
+/** Pairs count however they are split up, so each side is told who has the other half. */
+const pairs = computed(() => synergiesIn(session.drawnUnits.value))
+
 const byPlayer = computed(() =>
   state.players.map((player) => {
     const all = (session.drawsByPlayer.value.get(player.id) ?? []).map(decorate)
@@ -43,7 +46,12 @@ const byPlayer = computed(() =>
     const draws = [...all.filter((row) => !row.draw.lost), ...lost]
     const counts: Record<number, number> = { 3: 0, 4: 0, 5: 0 }
     for (const row of draws) counts[row.rarity] = (counts[row.rarity] ?? 0) + 1
-    const synergies = synergiesIn(draws.flatMap((row) => row.unit ?? []))
+    const synergies = pairs.value.flatMap(({ synergy, units }) => {
+      const holders = units.map((u) => session.claimedBy.value.get(u.id))
+      if (!holders.includes(player)) return []
+      const others = [...new Set(holders.filter((h) => h && h !== player).map((h) => h!.name || 'Unnamed'))]
+      return [{ id: synergy.id, title: others.length ? `${synergy.title}, with ${others.join(' and ')}` : synergy.title }]
+    })
     return { player, draws, lost, counts, synergies }
   }),
 )
@@ -108,7 +116,7 @@ const totals = computed(() => {
           </p>
         </header>
 
-        <p v-for="{ synergy } in group.synergies" :key="synergy.id" class="synergy">{{ synergy.title }}</p>
+        <p v-for="pair in group.synergies" :key="pair.id" class="synergy">{{ pair.title }}</p>
 
         <div v-if="group.draws.length" class="cards">
           <template v-for="row in group.draws" :key="row.draw.seq">
@@ -158,7 +166,8 @@ const totals = computed(() => {
             <td class="rarity">{{ row.rarity ? `${row.rarity}★` : '' }}</td>
             <td class="dim">{{ row.role }}</td>
             <td class="num">{{ row.draw.bannerId }}</td>
-            <td class="num">{{ row.draw.roll }}<span v-if="row.draw.poolSize" class="dim"> of {{ row.draw.poolSize }}</span></td>
+            <td v-if="row.draw.roll" class="num">{{ row.draw.roll }}<span v-if="row.draw.poolSize" class="dim"> of {{ row.draw.poolSize }}</span></td>
+            <td v-else class="dim">By hand</td>
             <td class="dim time">{{ row.time }}</td>
           </tr>
         </tbody>

@@ -17,7 +17,7 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 
 - **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
   the next one, so a class is never dealt twice and nobody gets to pick, except you: *Set class* puts one on a
-  contender by hand and returns what they held to the deck. The deck at the bottom
+  contender by hand and returns what they held to the deck, or burns it if you tick the box. The deck at the bottom
   shows where every class went. Contenders can be marked dead here, and revived, and each has a
   note for gems, level and wounds.
 - **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per
@@ -28,9 +28,10 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 - **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Claimed
   ones are in color. The rest are silhouettes and question marks until somebody draws them.
 - **Ledger**: each contender's team as cards, everyone's losses, or the full draw log in order.
-  Open a card to jot down its gear or mark it lost. A lost asset stays on its team, grayed out, and
+  Open a card to jot down its gear, mark it lost, hand it to someone else or return it to its banner. A lost asset stays on its team, grayed out, and
   never goes back to its banner.
-- **Session**: set the next round, show or hide the names and rarities of undrawn assets, export and import the save file, re-import `characters.csv`,
+- **Session**: set the next round, show or hide the names and rarities of undrawn assets, give
+  any asset to anyone without a roll, export and import the save file, re-import `characters.csv`,
   rename banners, reset.
 
 It works on phones and desktops. Players can follow along by opening your exported file on their
@@ -68,8 +69,12 @@ and locking a banner again never touches what was already drawn. Which banner op
 
 ### What the build-up tells you
 
-The color of the build-up is the best rarity in the summon, decided after the dice have landed.
-Sometimes it starts low and breaks upward. It never does the reverse: gold always pays out.
+Not much, at first. Every build-up starts blue whatever is coming. It may turn purple on the way up,
+and the lights may go out at the top. Gold is only ever found on the far side of the dark, but purple
+and nothing at all are in there too. Two things always hold: it ends on the color of the best asset in
+the summon, and it never shows a better color than that along the way. Gold always pays out.
+
+The cards say the rest. Each one trembles before it turns, and the good ones keep going.
 
 ### Sound and motion
 
@@ -91,9 +96,10 @@ so players should stay out of it.
 ### Classes are a deck, not a hat
 
 There are 12 classes and they are dealt, not drawn-and-replaced. Four contenders leave 8 in the
-deck; every redraw spends one more. A burned class is gone for the rest of the session; it stays
-listed on the Draft screen with a strikethrough so you can see where the deck went. *Clear
-classes* shuffles everything back together and starts the draft over.
+deck; every redraw spends one more. A burned class is gone unless you bring it back; it stays listed
+on the Draft screen with a strikethrough so you can see where the deck went. Each class nobody holds
+has a button there to burn it or put it back. *Clear classes* shuffles everything back together and
+starts the draft over.
 
 ### A note on rarity
 
@@ -192,7 +198,7 @@ where storage is blocked it warns that only exports will persist.
       "unitId": 4,
       "playerId": "contender-…",
       "bannerId": 1,
-      "roll": 17,       // face rolled
+      "roll": 17,       // face rolled, or 0 for one handed over without a roll
       "poolSize": 30,   // faces on the die, i.e. assets available at the time
       "at": "2026-07-25T21:00:00.000Z",
       "lost": 2,                    // only present once lost: the round it happened in

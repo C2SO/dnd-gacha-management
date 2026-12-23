@@ -27,6 +27,8 @@ const REST = { speed: 0.14, beam: 0, energy: 0.4, dim: 1, spin: 0.045, shatter: 
 export const MOODS = {
   stage: { ...BLUE, ...REST },
   page: { ...BLUE, ...REST, dim: 0.32, speed: 0.08, energy: 0.25 },
+  /** Somebody cut the power. */
+  blackout: { ...BLUE, ...REST, dim: 0.03, energy: 0, speed: 0.04 },
   death: { ...RED, ...REST, energy: 0.8 },
   chapel: { ...GOLD, ...REST, speed: 0.03, dim: 0.5 },
 } satisfies Record<string, Mood>

@@ -3,10 +3,13 @@ import { onMounted } from 'vue'
 import { sfx } from '../audio/sfx'
 import OverlayShell from '../components/OverlayShell.vue'
 import Portrait from '../components/Portrait.vue'
+import { useSession } from '../composables/useSession'
+import { splitName } from '../utils/unitPresentation'
 import type { EggScene } from './useEggs'
 
 defineProps<{ scene: Extract<EggScene, { id: 'synergy' }> }>()
 defineEmits<{ close: [] }>()
+const { claimedBy } = useSession()
 onMounted(sfx.synergy)
 </script>
 
@@ -16,6 +19,7 @@ onMounted(sfx.synergy)
       <div class="faces" :style="{ '--n': scene.units.length }">
         <span v-for="(unit, i) in scene.units" :key="unit.id" :style="{ '--i': i }" :data-rarity="unit.rarity">
           <Portrait :unit="unit" size="lg" :zoom="0.36" :level="42" eager />
+          <small><b>{{ splitName(unit.name).base }}</b>fights for {{ claimedBy.get(unit.id)?.name || 'nobody' }}</small>
         </span>
       </div>
       <div class="caption">
@@ -52,6 +56,24 @@ onMounted(sfx.synergy)
     opacity: 0;
     transform: translateY(calc((var(--i) - 0.5) * 60vh));
   }
+}
+
+.faces small {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 0.7rem 0.5rem 2.6rem;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  background: linear-gradient(color-mix(in srgb, var(--void) 85%, transparent), transparent);
+}
+
+.faces small b {
+  display: block;
+  font-family: var(--display);
+  font-size: clamp(1.1rem, 2.4vw, 1.7rem);
+  font-weight: 800;
+  line-height: 1.05;
 }
 
 .caption {

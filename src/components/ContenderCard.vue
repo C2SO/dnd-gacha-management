@@ -20,7 +20,14 @@ const props = withDefaults(
   }>(),
   { canRemove: false, canDraw: true, index: 0 },
 )
-defineEmits<{ rename: [name: string]; note: [text: string]; assign: [className: string | null]; draw: []; remove: []; fall: [] }>()
+const emit = defineEmits<{ rename: [name: string]; note: [text: string]; assign: [className: string | null, burn: boolean]; draw: []; remove: []; fall: [] }>()
+
+/** Off by default: setting a class by hand is usually fixing something. */
+const burn = ref(false)
+function assign(className: string) {
+  emit('assign', className || null, burn.value)
+  burn.value = false
+}
 
 const display = ref<string | null>(props.player.className)
 const rolling = ref(false)
@@ -98,12 +105,16 @@ watch(
 
     <label class="row assign">
       <span>Set class</span>
-      <select :value="player.className ?? ''" @change="$emit('assign', ($event.target as HTMLSelectElement).value || null)">
+      <select :value="player.className ?? ''" @change="assign(($event.target as HTMLSelectElement).value)">
         <option value="">None</option>
         <option v-for="c in deck" :key="c.name" :value="c.name" :disabled="c.state === 'held' && c.name !== player.className">
           {{ c.name }}{{ c.state === 'burned' ? ', burned' : c.state === 'held' && c.name !== player.className ? `, held by ${c.holder}` : '' }}
         </option>
       </select>
+    </label>
+    <label v-if="player.className" class="row burn">
+      <input v-model="burn" type="checkbox" />
+      <span>Burn {{ player.className }} if I set another</span>
     </label>
 
     <div class="row">
@@ -216,6 +227,20 @@ textarea {
   align-items: center;
   color: var(--text-dim);
   white-space: nowrap;
+}
+
+.burn {
+  align-items: center;
+  margin-top: -0.25rem;
+  color: var(--text-dim);
+}
+
+.burn input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  min-height: 0;
+  accent-color: var(--red);
 }
 
 .assign select {

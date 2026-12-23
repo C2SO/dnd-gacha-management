@@ -33,7 +33,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   setSceneMood(null)
-  hush('chapel', 0.6)
+  hush('music', 0.6)
 })
 </script>
 

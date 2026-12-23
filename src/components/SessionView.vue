@@ -5,6 +5,7 @@ import { useSession } from '../composables/useSession'
 import { downloadSession } from '../composables/useSessionFile'
 import { opensBefore, ROUNDS } from '../data/defaults'
 import { sfx } from '../audio/sfx'
+import AssignAsset from './AssignAsset.vue'
 import PoolMeter from './PoolMeter.vue'
 
 const session = useSession()
@@ -145,6 +146,8 @@ function doReset() {
         {{ state.rosterKnown ? 'Hide names and rarities' : 'Show names and rarities' }}
       </button>
     </div>
+
+    <AssignAsset @done="(title, line) => (report = { tone: 'ok', title, lines: [line] })" />
 
     <div class="cols">
       <div class="panel block">

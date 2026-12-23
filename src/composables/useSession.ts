@@ -168,6 +168,9 @@ export function useSession() {
   const drawByUnit = computed(() => new Map(state.draws.map((d) => [d.unitId, d])))
   const takenUnitIds = computed(() => new Set(drawByUnit.value.keys()))
 
+  const drawnUnits = computed(() => state.draws.flatMap((d) => unitById.value.get(d.unitId) ?? []))
+  const everythingDrawn = computed(() => state.draws.length > 0 && state.catalog.every((u) => u.retired || takenUnitIds.value.has(u.id)))
+
   /** Banners from settings, plus any banner the catalog references but settings omits. */
   const banners = computed(() => {
     const known = new Map(state.settings.banners.map((b) => [b.id, b]))
@@ -282,18 +285,25 @@ export function useSession() {
 
   /**
    * Puts a class on a contender by hand, or takes it away with `null`. This is the DM fixing
-   * something, not a redraw, so nothing burns: whatever they held goes back in the deck. A burned
-   * class can be handed out again this way, but never one that somebody else is holding.
+   * something, not a redraw, so what they held goes back in the deck unless `burn` says otherwise.
+   * A burned class can be handed out again this way, but never one that somebody else is holding.
    */
-  function setClass(playerId: string, className: string | null): boolean {
+  function setClass(playerId: string, className: string | null, burn = false): boolean {
     const player = playerById.value.get(playerId)
     if (!player || player.className === className) return false
     if (className && (!state.settings.classes.includes(className) || state.players.some((p) => p.className === className))) return false
 
-    state.dealtClasses = state.dealtClasses.filter((c) => c !== player.className && c !== className)
+    state.dealtClasses = state.dealtClasses.filter((c) => c !== className && (burn || c !== player.className))
     if (className) state.dealtClasses.push(className)
     player.className = className
     return true
+  }
+
+  /** Takes a class nobody holds out of the deck, or puts a burned one back. */
+  function toggleBurned(className: string) {
+    if (state.players.some((p) => p.className === className)) return
+    if (state.dealtClasses.includes(className)) state.dealtClasses = state.dealtClasses.filter((c) => c !== className)
+    else state.dealtClasses.push(className)
   }
 
   function drawAllUnassignedClasses(): { playerId: string; className: string }[] {
@@ -313,6 +323,28 @@ export function useSession() {
     state.dealtClasses = []
   }
 
+  const lastSeq = () => state.draws.reduce((max, d) => Math.max(max, d.seq), 0)
+
+  /**
+   * Hands an asset to a contender without a roll, whatever round its banner opens in. One that is
+   * already held changes hands and keeps its notes and losses.
+   */
+  function assignAsset(unitId: number, playerId: string): boolean {
+    const unit = unitById.value.get(unitId)
+    if (!unit || !playerById.value.has(playerId)) return false
+    const draw = drawByUnit.value.get(unitId)
+    if (draw) draw.playerId = playerId
+    else {
+      state.draws.push({ seq: lastSeq() + 1, unitId, playerId, bannerId: unit.bannerId, roll: 0, poolSize: 0, at: new Date().toISOString() })
+    }
+    return true
+  }
+
+  /** Strikes a draw from the record, which puts the asset back on its banner. */
+  function releaseAsset(unitId: number) {
+    state.draws = state.draws.filter((d) => d.unitId !== unitId)
+  }
+
   function summon(playerId: string, bannerId: number, count: number) {
     const banner = banners.value.find((b) => b.id === bannerId)
     if (!banner || !isOpen(bannerId) || !playerById.value.has(playerId)) {
@@ -321,7 +353,7 @@ export function useSession() {
 
     const outcome = summonMany(state.catalog, banner.id, takenUnitIds.value, count)
     const at = new Date().toISOString()
-    let seq = state.draws.reduce((max, d) => Math.max(max, d.seq), 0)
+    let seq = lastSeq()
 
     const draws: Draw[] = outcome.results.map((result) => ({
       seq: ++seq,
@@ -412,6 +444,8 @@ export function useSession() {
     unitById,
     playerById,
     drawByUnit,
+    drawnUnits,
+    everythingDrawn,
     takenUnitIds,
     claimedBy,
     banners,
@@ -431,9 +465,12 @@ export function useSession() {
     setNote,
     drawClass,
     setClass,
+    toggleBurned,
     drawAllUnassignedClasses,
     clearClasses,
     summon,
+    assignAsset,
+    releaseAsset,
     applyCatalog,
     outdatedAssets,
     useBundledCatalog,

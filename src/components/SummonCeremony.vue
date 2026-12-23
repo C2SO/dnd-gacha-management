@@ -2,13 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import type { Banner, Player } from '../types'
 import type { DrawResult } from '../utils/drawEngine'
-import { chargeMood, rarityRgb, revealMood } from '../arena/moods'
+import { chargeMood, MOODS, rarityRgb, revealMood } from '../arena/moods'
 import { burst, setSceneMood } from '../arena/useArena'
-import { sfx } from '../audio/sfx'
+import { hush, sfx } from '../audio/sfx'
 import { isHaruUrara } from '../eggs/lore'
 import { useEggs } from '../eggs/useEggs'
 import { reducedMotion, wait } from '../utils/motion'
 import { preloadPortrait } from '../utils/portrait'
+import { planBuildUp } from '../utils/suspense'
 import AssetCard from './AssetCard.vue'
 import AssetSheet from './AssetSheet.vue'
 import FiveStarSplash from './FiveStarSplash.vue'
@@ -51,13 +52,11 @@ const tally = computed(() => {
 
 /* ---------- build-up ---------- */
 
-const CHARGE_MS = reducedMotion() ? 500 : 2100
-/**
- * The color shows the best rarity in the batch. Now and then it starts low and breaks upward
- * partway through. It never does the reverse: a gold build-up always pays out.
- */
-const fakeOut = best > 3 && !reducedMotion() && Math.random() < 0.4
-const glow = ref(fakeOut ? (best === 5 && Math.random() < 0.5 ? 4 : 3) : best)
+const CLIMB_MS = reducedMotion() ? 500 : 3200
+const plan = reducedMotion() ? { purpleAt: best > 3 ? 0.6 : null, blackout: best > 4 ? 250 : 0 } : planBuildUp(best)
+/** The color on show, which knows no more than the audience does. */
+const glow = ref(3)
+const dark = ref(false)
 const faces = ref(props.results.map(() => 1))
 const locked = ref(0)
 
@@ -65,20 +64,25 @@ let alive = true
 let skipped = false
 let frame = 0
 
-function charge(): Promise<void> {
+function breakInto(rarity: number) {
+  glow.value = rarity
+  flash.value = { key: Date.now(), rarity }
+  shake()
+  sfx.upgrade(rarity)
+}
+
+function climb(): Promise<void> {
   const start = performance.now()
-  const lockAt = props.results.map((_, i) => CHARGE_MS * (0.3 + (0.5 * (i + 1)) / props.results.length))
-  let upgraded = !fakeOut
+  const lockAt = props.results.map((_, i) => CLIMB_MS * (0.25 + (0.55 * (i + 1)) / props.results.length))
   let lastSpin = 0
   let spins = 0
-  // Follows the color on screen, not the result, or the sound would spoil a fake-out.
-  sfx.charge(CHARGE_MS / 1000, glow.value)
+  sfx.charge(CLIMB_MS / 1000)
 
   return new Promise((resolve) => {
     const step = () => {
       if (!alive || skipped) return resolve()
       const elapsed = performance.now() - start
-      const progress = Math.min(1, elapsed / CHARGE_MS)
+      const progress = Math.min(1, elapsed / CLIMB_MS)
 
       while (locked.value < lockAt.length && elapsed >= lockAt[locked.value]) {
         faces.value[locked.value] = props.results[locked.value].roll
@@ -92,20 +96,29 @@ function charge(): Promise<void> {
         }
         if (locked.value < faces.value.length && spins++ % 3 === 0) sfx.tick(progress * 20)
       }
-      if (!upgraded && progress > 0.86) {
-        upgraded = true
-        glow.value = best
-        flash.value = { key: Date.now(), rarity: best }
-        shake()
-        sfx.upgrade(best)
-      }
-      setSceneMood(chargeMood(glow.value, progress), upgraded && fakeOut ? 14 : 5)
+      if (plan.purpleAt !== null && progress >= plan.purpleAt && glow.value < 4) breakInto(4)
+      setSceneMood(chargeMood(glow.value, progress), 5)
 
       if (progress < 1) frame = requestAnimationFrame(step)
       else resolve()
     }
     step()
   })
+}
+
+async function buildUp() {
+  await climb()
+  if (!alive || skipped || !plan.blackout) return
+  dark.value = true
+  sfx.hold()
+  setSceneMood(MOODS.blackout, 16)
+  await wait(plan.blackout)
+  if (!alive || skipped) return
+  dark.value = false
+  if (glow.value >= best) return
+  breakInto(best)
+  setSceneMood(chargeMood(best, 1), 16)
+  await wait(reducedMotion() ? 200 : 800)
 }
 
 function shake() {
@@ -117,6 +130,10 @@ function shake() {
 /* ---------- cards ---------- */
 
 let resolveSplash: (() => void) | null = null
+/** Cards that have been asked to turn and are thinking about it, with how hot each one is. */
+const heat = reactive(new Map<number, number>())
+/** Only one card at a time may hold the room's breath. */
+let tense = false
 let revealingAll = false
 /** Assets whose personal celebration already ran, so the wrap-up does not repeat it. */
 const celebrated = new Set<number>()
@@ -128,8 +145,16 @@ const celebrated = new Set<number>()
 const NATURAL_DIE = 20
 
 async function flip(index: number): Promise<void> {
-  if (flipped.has(index) || splash.value !== null || crashed.value || eggs.scene.value) return
+  if (flipped.has(index) || heat.has(index) || tense || splash.value !== null || crashed.value || eggs.scene.value) return
   const { unit, roll, poolSize } = props.results[index]
+
+  // Every card starts out the same. The good ones keep going.
+  heat.set(index, 3)
+  sfx.tease(3)
+  await wait(reducedMotion() ? 0 : 280)
+  // Something bigger may have started on another card meanwhile, and it gets to finish.
+  while (alive && !skipped && (tense || splash.value !== null || crashed.value || eggs.scene.value)) await wait(80)
+  if (!alive || skipped) return
 
   if (roll === 1 && poolSize >= NATURAL_DIE) {
     crashed.value = true
@@ -139,6 +164,19 @@ async function flip(index: number): Promise<void> {
     if (!alive || skipped) return
   }
 
+  if (unit.rarity > 3) {
+    tense = true
+    for (let step = 4; step <= unit.rarity; step++) {
+      heat.set(index, step)
+      sfx.tease(step)
+      setSceneMood({ ...revealMood(step), dim: 0.45 }, 5)
+      await wait(reducedMotion() ? 120 : step === 5 ? 1100 : 800)
+      if (!alive || skipped) return
+    }
+    hush('build', 0.05)
+  }
+
+  heat.delete(index)
   flipped.add(index)
   sfx.flip(unit.rarity)
   setSceneMood(revealMood(unit.rarity), 9)
@@ -154,6 +192,7 @@ async function flip(index: number): Promise<void> {
     splash.value = index
     await new Promise<void>((resolve) => (resolveSplash = resolve))
     splash.value = null
+    tense = false
     setSceneMood(revealMood(3), 4)
   } else if (isHaruUrara(unit)) {
     await wait(700)
@@ -162,6 +201,7 @@ async function flip(index: number): Promise<void> {
     eggs.play({ id: 'first-place', unit })
     await eggs.quiet()
   }
+  tense = false
   if (flipped.size === props.results.length) void finish()
 }
 
@@ -197,6 +237,9 @@ function skip() {
   if (phase.value === 'results') return
   skipped = true
   crashed.value = false
+  dark.value = false
+  glow.value = best
+  hush('build')
   resolveSplash?.()
   splash.value = null
   dealt.value = true
@@ -232,7 +275,7 @@ onMounted(async () => {
       ...(r.unit.rarity === 5 ? [preloadPortrait(r.unit, 'lg')] : []),
     ]),
   )
-  await charge()
+  await buildUp()
   if (!alive || skipped) return
   // Hold the beam a moment longer if the art is still on its way, but never for long.
   await Promise.race([art, wait(2200)])
@@ -251,6 +294,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   alive = false
   cancelAnimationFrame(frame)
+  hush('build')
   resolveSplash?.()
   removeEventListener('keydown', onKey)
   document.body.classList.remove('showtime')
@@ -260,7 +304,7 @@ onBeforeUnmount(() => {
 
 <template>
   <OverlayShell :label="`Summon for ${player.name}`" :z="70" backdrop="clear" sticky @close="dismiss">
-    <div class="show" :class="[`is-${phase}`, { shaking, splashing: splash !== null }]" :data-rarity="glow">
+    <div class="show" :class="[`is-${phase}`, { shaking, splashing: splash !== null, 'lights-out': dark }]" :data-rarity="glow">
       <!-- Build-up -->
       <div v-if="phase === 'charge'" class="charge">
         <p class="who" v-fit>{{ player.name }}</p>
@@ -294,7 +338,7 @@ onBeforeUnmount(() => {
         <div v-else ref="cardRow" class="cards" :class="[`n${results.length}`, { dealt }]">
           <div v-for="(r, i) in results" :key="r.unit.id" class="slot" :class="{ up: flipped.has(i) }" :style="{ '--i': i }">
             <div class="turn">
-              <button v-if="!flipped.has(i)" class="back" type="button" :aria-label="`Flip card ${i + 1}, rolled ${r.roll} of ${r.poolSize}`" @click="flip(i)">
+              <button v-if="!flipped.has(i)" class="back" :class="{ heating: heat.has(i) }" :data-rarity="heat.get(i)" type="button" :aria-label="`Flip card ${i + 1}, rolled ${r.roll} of ${r.poolSize}`" @click="flip(i)">
                 <svg viewBox="0 0 100 100" aria-hidden="true">
                   <path d="M50 6 88 28v44L50 94 12 72V28zM50 6 26 66h48zM26 66 12 28M74 66l14-38M26 66l24 28 24-28M12 72l14-6M88 72l-14-6" />
                 </svg>
@@ -364,6 +408,14 @@ onBeforeUnmount(() => {
   align-items: center;
   text-align: center;
   padding: var(--gutter);
+}
+
+.charge > * {
+  transition: opacity 0.12s;
+}
+
+.lights-out .charge > * {
+  opacity: 0.09;
 }
 
 .who {
@@ -532,6 +584,44 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 0 60px color-mix(in srgb, var(--blue) 55%, transparent),
     0 0 46px -4px var(--cyan);
+}
+
+/* It knows what it is. It is deciding whether to tell you. */
+.back.heating {
+  animation: tremble 0.12s linear infinite;
+}
+
+.back.heating:not([data-rarity='3']) {
+  --shake: 3px;
+  color: var(--rarity);
+  border-color: var(--rarity);
+  box-shadow:
+    inset 0 0 70px color-mix(in srgb, var(--rarity) 55%, transparent),
+    0 0 50px color-mix(in srgb, var(--rarity) 70%, transparent);
+}
+
+.back.heating[data-rarity='5'] {
+  --shake: 6px;
+  box-shadow:
+    inset 0 0 110px color-mix(in srgb, var(--rarity) 85%, transparent),
+    0 0 110px var(--rarity);
+  transition-duration: 0.9s;
+}
+
+@keyframes tremble {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(calc(var(--shake, 1.5px) * -1), var(--shake, 1.5px)) rotate(-0.4deg);
+  }
+  50% {
+    transform: translate(var(--shake, 1.5px), 0) rotate(0.5deg);
+  }
+  75% {
+    transform: translate(0, calc(var(--shake, 1.5px) * -1)) rotate(-0.3deg);
+  }
 }
 
 .back svg {

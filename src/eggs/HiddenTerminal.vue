@@ -35,7 +35,7 @@ function leave(scene: Parameters<typeof eggs.play>[0]) {
 
 /** Read-only by design. The most powerful thing in here is `exit`. */
 const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
-  help: () => ['help  odds  crew  survivors  announcer  sound  sudo  whoami  ls  cycles  praise  clear  exit'],
+  help: () => ['help  odds  crew  survivors  announcer  sound  sudo  whoami  ls  cycles  praise  credits  clear  exit'],
   odds,
   crew: () =>
     session.state.players.map((p) => `${p.name || 'Unnamed'}: ${p.className ?? 'unassigned'}, ${p.fallen ? 'deceased' : 'alive (pending)'}`),
@@ -45,7 +45,7 @@ const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
     const name = Object.keys(sfx).find((key) => key.toLowerCase() === args.toLowerCase())
     if (!name) return ['Sound desk. Type "sound" and one of these:', Object.keys(sfx).join('  ')]
     // The few that take a length or a rarity get a flattering one.
-    const setting = { charge: 2.1, scan: 0.75, flip: 4, upgrade: 5 }[name] ?? 0
+    const setting = { charge: 3.2, scan: 0.75, flip: 4, upgrade: 5, tease: 5 }[name] ?? 0
     ;(sfx as Record<string, (setting: number) => void>)[name](setting)
     return [{ text: `Playing ${name}. The neighbors have been notified.`, tone: 'good' }]
   },
@@ -68,6 +68,7 @@ const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
   },
   cycles: () => leave({ id: 'cycles' }),
   praise: () => leave({ id: 'chapel' }),
+  credits: () => (session.everythingDrawn.value ? leave({ id: 'full-house' }) : ['Nobody has earned those yet.']),
   clear: () => {
     lines.value = []
   },

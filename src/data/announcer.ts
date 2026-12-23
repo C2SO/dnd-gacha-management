@@ -9,7 +9,7 @@
  * lost in) and `{count}` (how many that contender has lost so far).
  */
 
-export type Cue = 'idle' | 'five' | 'jackpot' | 'dud' | 'draw' | 'death' | 'revive' | 'class' | 'lost' | 'back'
+export type Cue = 'idle' | 'five' | 'jackpot' | 'dud' | 'draw' | 'death' | 'revive' | 'class' | 'lost' | 'back' | 'full'
 /** Low stakes, then the money, then the night nobody gets to see twice. */
 export type Stakes = 'low' | 'money' | 'once'
 
@@ -109,6 +109,12 @@ export const LINES: Record<Cue, Record<Stakes, string[]>> = {
       'That’s {count} gone, {name}. I haven’t forgotten a single one.',
       'And {asset} goes out on the biggest night of all! I’d have paid to see that. Don’t tell anyone.',
     ],
+  },
+  /** Every asset on every banner is out. */
+  full: {
+    low: ['That’s the whole roster already! The sponsors are checking behind the sofa.'],
+    money: ['Every last one of them, drawn! I’m going to need a bigger notebook.'],
+    once: ['Everyone is here. Every single one. You have no idea how long I’ve wanted to say that.'],
   },
   back: {
     low: ['{asset} is back on the grid! The sponsor has been invoiced again.'],

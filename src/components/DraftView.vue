@@ -36,6 +36,11 @@ function dealAll() {
   announcer.cue('class')
 }
 
+function toggleBurned(name: string) {
+  sfx.select()
+  session.toggleBurned(name)
+}
+
 let calm: ReturnType<typeof setTimeout> | undefined
 function toggleFallen(player: Player) {
   session.toggleFallen(player.id)
@@ -56,7 +61,7 @@ function toggleFallen(player: Player) {
         <p class="page-sub">
           Classes are dealt from a deck of {{ state.settings.classes.length }} and never shuffled
           back. Redrawing burns the class you were holding and deals you the next one, so no
-          class is dealt twice. Setting one by hand burns nothing: the old one goes back in the deck.
+          class is dealt twice. You can also set one by hand, or burn one straight from the deck below.
         </p>
       </div>
       <div class="stack">
@@ -81,7 +86,7 @@ function toggleFallen(player: Player) {
         :can-draw="remaining > 0"
         @rename="session.renamePlayer(player.id, $event)"
         @note="session.setNote(player, $event)"
-        @assign="session.setClass(player.id, $event)"
+        @assign="(className, burn) => session.setClass(player.id, className, burn)"
         @draw="session.drawClass(player.id)"
         @remove="session.removePlayer(player.id)"
         @fall="toggleFallen(player)"
@@ -98,6 +103,9 @@ function toggleFallen(player: Player) {
         <ClassGlyph :name="card.name" />
         <b>{{ card.name }}</b>
         <span>{{ card.holder ?? (card.state === 'burned' ? 'Burned' : 'In the deck') }}</span>
+        <button v-if="card.state !== 'held'" type="button" :aria-label="`${card.state === 'burned' ? 'Put back' : 'Burn'} ${card.name}`" @click="toggleBurned(card.name)">
+          {{ card.state === 'burned' ? 'Put back' : 'Burn' }}
+        </button>
       </li>
     </ul>
   </section>
@@ -165,6 +173,30 @@ function toggleFallen(player: Player) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.deck button {
+  min-height: 2rem;
+  margin-top: 0.4rem;
+  padding: 0 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--red-soft);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+.deck .burned button {
+  color: var(--cyan);
+  border-color: var(--line-bright);
+}
+
+.deck button:hover {
+  color: var(--void);
+  background: var(--red-soft);
+}
+
+.deck .burned button:hover {
+  background: var(--cyan);
 }
 
 .held {

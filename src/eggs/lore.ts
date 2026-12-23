@@ -13,11 +13,11 @@ export interface Synergy {
   id: string
   title: string
   line: string
-  /** Sponsor and base name of everyone who has to be on the same team. */
+  /** Sponsor and base name of everyone who has to have been summoned. */
   needs: readonly (readonly [game: string, name: string])[]
 }
 
-/** Teams that have history. Cosmetic: the show notices, the dice do not. */
+/** Assets with history, whoever ends up holding them. Cosmetic: the show notices, the dice do not. */
 export const SYNERGIES: readonly Synergy[] = [
   {
     id: 'dinner',
@@ -28,7 +28,7 @@ export const SYNERGIES: readonly Synergy[] = [
   {
     id: 'witcher',
     title: 'Wind’s howling',
-    line: 'Geralt and Yennefer are on the same team. It is going exactly as well as it always does.',
+    line: 'Geralt and Yennefer are both in the arena. It is going exactly as well as it always does.',
     needs: [['Sword of Convallaria', 'Geralt'], ['Sword of Convallaria', 'Yennefer']],
   },
   {
@@ -57,11 +57,11 @@ export const SYNERGIES: readonly Synergy[] = [
   },
 ]
 
-/** The synergies a team completes, with the assets that complete them. */
-export function synergiesIn(team: readonly Unit[]): { synergy: Synergy; units: Unit[] }[] {
+/** The synergies a group completes, with the assets that complete them. */
+export function synergiesIn(group: readonly Unit[]): { synergy: Synergy; units: Unit[] }[] {
   return SYNERGIES.flatMap((synergy) => {
     const units = synergy.needs.map(([game, name]) =>
-      team.find((u) => u.game === game && splitName(u.name).base === name),
+      group.find((u) => u.game === game && splitName(u.name).base === name),
     )
     return units.every((u): u is Unit => !!u) ? [{ synergy, units }] : []
   })

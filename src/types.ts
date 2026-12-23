@@ -79,7 +79,8 @@ export interface Draw {
   bannerId: number
   /**
    * The face rolled on a die with one side per asset left in the pool. Recorded with
-   * `poolSize` so the ledger can show the true odds of the draw as it happened.
+   * `poolSize` so the ledger can show the true odds of the draw as it happened. Zero means
+   * nobody rolled: the DM handed the asset over.
    */
   roll: number
   poolSize: number

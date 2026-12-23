@@ -14,7 +14,7 @@ const pokes = ref(0)
 
 /** How many draws this contender has made since their last 5★. The dice have never asked. */
 const pity = computed(() => {
-  const draws = session.drawsByPlayer.value.get(props.contender?.id ?? '') ?? []
+  const draws = (session.drawsByPlayer.value.get(props.contender?.id ?? '') ?? []).filter((d) => d.roll)
   const last = draws.map((d) => session.unitById.value.get(d.unitId)?.rarity).lastIndexOf(5)
   return draws.length - 1 - last
 })
