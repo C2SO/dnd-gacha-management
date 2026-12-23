@@ -9,8 +9,8 @@ import { monogramFor } from '../utils/unitPresentation'
  * blueprint to the left of it, full color to the right.
  */
 const props = withDefaults(
-  defineProps<{ unit: Unit; look?: 'color' | 'blueprint' | 'scan'; tint?: 'blue' | 'gold'; alt?: string }>(),
-  { look: 'color', tint: 'blue', alt: '' },
+  defineProps<{ unit: Unit; look?: 'color' | 'blueprint' | 'scan'; tint?: 'blue' | 'gold'; alt?: string; anonymous?: boolean }>(),
+  { look: 'color', tint: 'blue', alt: '', anonymous: false },
 )
 const emit = defineEmits<{ size: [width: number, height: number] }>()
 
@@ -45,7 +45,7 @@ function onError() {
 
 <template>
   <span class="figure" :class="[look, tint, { loaded, painting: isPainting(unit) }]">
-    <span v-if="failed || !unit.imageUrl" class="monogram" aria-hidden="true">{{ monogramFor(unit) }}</span>
+    <span v-if="failed || !unit.imageUrl" class="monogram" aria-hidden="true">{{ anonymous ? '?' : monogramFor(unit) }}</span>
     <template v-else>
       <img
         v-for="layer in layers"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Unit } from '../types'
+import type { Disclosure, Unit } from '../types'
 import { splitName } from '../utils/unitPresentation'
 import { isUma } from '../eggs/lore'
 import Horseshoe from '../eggs/Horseshoe.vue'
@@ -19,8 +19,10 @@ const props = withDefaults(
     stats?: boolean
     size?: 'sm' | 'lg'
     eager?: boolean
+    /** Anything short of `full` is a silhouette that says only what it is allowed to. */
+    disclosure?: Disclosure
   }>(),
-  { look: 'color', roll: null, poolSize: null, note: '', stats: false, size: 'sm', eager: false },
+  { look: 'color', roll: null, poolSize: null, note: '', stats: false, size: 'sm', eager: false, disclosure: 'full' },
 )
 defineEmits<{ open: [] }>()
 
@@ -28,10 +30,23 @@ const name = computed(() => splitName(props.unit.name))
 </script>
 
 <template>
-  <article class="card" :class="look" :data-rarity="unit.rarity">
+  <article v-if="disclosure !== 'full'" class="card unknown" :data-rarity="disclosure === 'listed' ? unit.rarity : 0">
+    <div class="art"><Portrait :unit="unit" look="blueprint" :size="size" :zoom="0.41" :level="33" anonymous /></div>
+    <span class="query" aria-hidden="true">?</span>
+    <div class="text">
+      <template v-if="disclosure === 'listed'">
+        <RarityStars :rarity="unit.rarity" />
+        <h3 class="name">{{ name.base }}</h3>
+        <p v-if="name.epithet" class="epithet">{{ name.epithet }}</p>
+      </template>
+      <h3 v-else class="name" aria-label="Not drawn yet">???</h3>
+      <p v-if="note" class="note">{{ note }}</p>
+    </div>
+  </article>
+
+  <article v-else class="card" :class="look" :data-rarity="unit.rarity">
     <div class="art">
       <Portrait :unit="unit" :look="look" :size="size" :eager="eager" :zoom="0.41" :level="33" />
-      <Portrait v-if="look === 'blueprint'" class="peek" :unit="unit" :size="size" :zoom="0.41" :level="33" />
     </div>
     <span v-if="roll !== null" class="roll num">{{ roll }}<small v-if="poolSize">of {{ poolSize }}</small></span>
     <div class="text">
@@ -91,16 +106,39 @@ const name = computed(() => splitName(props.unit.name))
   inset: 0;
 }
 
-.peek {
-  position: absolute;
-  inset: 0;
-  clip-path: inset(0 100% 0 0);
-  transition: clip-path 0.45s var(--out);
+.unknown .note {
+  color: var(--text-dim);
 }
 
-.card:has(.hit:hover) .peek,
-.card:has(.hit:focus-visible) .peek {
-  clip-path: inset(0 0 0 0);
+.query {
+  position: absolute;
+  inset: 0 0 22%;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: 60cqi;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--cyan);
+  text-shadow: 0 0 30px var(--blue);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.2s,
+    transform 0.3s var(--out);
+}
+
+.unknown:hover .query {
+  opacity: 0.9;
+  transform: none;
+}
+
+.unknown .art {
+  transition: opacity 0.2s;
+}
+
+.unknown:hover .art {
+  opacity: 0.3;
 }
 
 .text {

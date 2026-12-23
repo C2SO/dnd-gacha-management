@@ -60,10 +60,14 @@ function standing(id: number): string {
   return left ? `${left} left` : 'Sold out'
 }
 
-/** The best assets still on a banner, falling back to whoever was on it once it sells out. */
+/**
+ * Who stands on the stage: the best assets still on a banner, or whoever was on it once it sells
+ * out. While the roster is secret it is simply some of them, or being on stage would mean 5★.
+ */
 function castOf(id: number): Unit[] {
   const pool = state.catalog.filter((u) => u.bannerId === id && !u.retired)
   const left = pool.filter((u) => !session.takenUnitIds.value.has(u.id))
+  if (left.length && !state.rosterKnown) return left.sort((a, b) => ((a.id * 7919) % 97) - ((b.id * 7919) % 97)).slice(0, 6)
   const top = (units: Unit[]) => {
     const best = Math.max(0, ...units.map((u) => u.rarity))
     return units.filter((u) => u.rarity === best)
@@ -159,7 +163,7 @@ async function again() {
       <p class="count">Banner {{ bannerId }}</p>
       <h1 v-fit>{{ banner?.name }}</h1>
       <PoolMeter :banner-id="bannerId" />
-      <PityAndGems />
+      <PityAndGems :contender="player" />
     </div>
 
     <div class="side">
@@ -174,7 +178,7 @@ async function again() {
           @click="pick(() => (bannerId = b.id))"
         >
           <span v-if="faces.get(b.id)" class="face">
-            <Portrait :unit="faces.get(b.id)!" :look="b.id === bannerId ? 'color' : 'blueprint'" :zoom="0.44" :level="46" />
+            <Portrait :unit="faces.get(b.id)!" :look="session.disclosure(faces.get(b.id)!) === 'full' ? 'color' : 'blueprint'" :zoom="0.44" :level="46" anonymous />
           </span>
           <b>{{ b.name }}</b>
           <span>{{ standing(b.id) }}</span>

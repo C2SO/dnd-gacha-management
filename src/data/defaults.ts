@@ -26,10 +26,17 @@ export const DND_CLASSES = [
  * which assets are on offer together. Names are editable in the Session tab.
  */
 export const DEFAULT_BANNERS: Banner[] = [
-  { id: 1, name: 'Opening Act' },
-  { id: 2, name: 'Prime Time' },
-  { id: 3, name: 'Main Event' },
+  { id: 1, name: 'Budget Cuts' },
+  { id: 2, name: 'Hazard Pay' },
+  { id: 3, name: 'Act of God' },
 ]
+
+/** What the banners used to be called. A save that never renamed them moves on to the new names. */
+const FORMER_NAMES = ['Opening Act', 'Prime Time', 'Main Event']
+
+export function currentBannerName({ id, name }: Banner): string {
+  return FORMER_NAMES[id - 1] === name ? (DEFAULT_BANNERS.find((b) => b.id === id)?.name ?? name) : name
+}
 
 export const ROUNDS = 5
 
@@ -91,6 +98,7 @@ export function buildDefaultSession(): SessionFile {
     draws: [],
     dealtClasses: [],
     round: 1,
+    rosterKnown: false,
   }
 }
 

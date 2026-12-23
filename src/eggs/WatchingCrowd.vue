@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-/** Leave the show running with nobody at the controls and the seats start to lean in. */
+/**
+ * Leave the show running with nobody at the controls and the seats start to lean in. They sit
+ * back down by themselves: whoever left the screen up may still need to read it.
+ */
 defineProps<{ still: boolean }>()
+const emit = defineEmits<{ leave: [] }>()
+const STAY_MS = 24_000
 
 const eyes = ref<{ x: number; y: number; size: number; delay: number; blink: number }[]>([])
 let more: ReturnType<typeof setInterval> | undefined
+let bored: ReturnType<typeof setTimeout> | undefined
 
 function arrive(count: number) {
   for (let i = 0; i < count; i++) {
@@ -21,9 +27,13 @@ function arrive(count: number) {
 
 onMounted(() => {
   arrive(5)
-  more = setInterval(() => (eyes.value.length < 70 ? arrive(3) : clearInterval(more)), 2200)
+  more = setInterval(() => arrive(3), 1400)
+  bored = setTimeout(() => emit('leave'), STAY_MS)
 })
-onBeforeUnmount(() => clearInterval(more))
+onBeforeUnmount(() => {
+  clearInterval(more)
+  clearTimeout(bored)
+})
 </script>
 
 <template>
@@ -103,6 +113,6 @@ p {
   font-weight: 600;
   text-align: center;
   color: var(--red-soft);
-  animation: open 3s 14s both;
+  animation: open 3s 9s both;
 }
 </style>

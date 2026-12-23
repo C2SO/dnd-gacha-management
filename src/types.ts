@@ -116,14 +116,19 @@ export interface SessionFile {
   dealtClasses: string[]
   /** The round coming up, 1 to 5. Opens banners and sets the announcer's tone. */
   round: number
+  /** Whether the names and rarities of undrawn assets are on show. */
+  rosterKnown: boolean
 }
+
+/** How much the screen may say about an asset: everything, its name and rarity, or nothing. */
+export type Disclosure = 'full' | 'listed' | 'hidden'
 
 export const SESSION_FORMAT = 'dnd-gacha-session'
 /**
  * v2 dropped per-banner rarity thresholds in favor of flat Even Odds draws.
  * v3 added `dealtClasses` so classes are consumed from a deck rather than reshuffled.
  *
- * Optional additions (`fallen`, `lost`, `note`, `round`) have not needed a new version: older
+ * Optional additions (`fallen`, `lost`, `note`, `round`, `rosterKnown`) have not needed a new version: older
  * files simply lack them and `migrate` fills in the rest.
  */
 export const SESSION_VERSION = 3

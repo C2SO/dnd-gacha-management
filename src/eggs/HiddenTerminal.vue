@@ -35,12 +35,20 @@ function leave(scene: Parameters<typeof eggs.play>[0]) {
 
 /** Read-only by design. The most powerful thing in here is `exit`. */
 const COMMANDS: Record<string, (args: string) => Reply[] | void> = {
-  help: () => ['help  odds  crew  survivors  announcer  sudo  whoami  ls  cycles  praise  clear  exit'],
+  help: () => ['help  odds  crew  survivors  announcer  sound  sudo  whoami  ls  cycles  praise  clear  exit'],
   odds,
   crew: () =>
     session.state.players.map((p) => `${p.name || 'Unnamed'}: ${p.className ?? 'unassigned'}, ${p.fallen ? 'deceased' : 'alive (pending)'}`),
   survivors: () => ['SELECT * FROM survivors;', '0 rows returned', 'Table has never had rows. Table may be decorative.'],
   announcer: () => [{ text: 'ACCESS DENIED', tone: 'bad' }, 'This request has been logged.', 'The announcer says hello.'],
+  sound: (args) => {
+    const name = Object.keys(sfx).find((key) => key.toLowerCase() === args.toLowerCase())
+    if (!name) return ['Sound desk. Type "sound" and one of these:', Object.keys(sfx).join('  ')]
+    // The few that take a length or a rarity get a flattering one.
+    const setting = { charge: 2.1, scan: 0.75, flip: 4, upgrade: 5 }[name] ?? 0
+    ;(sfx as Record<string, (setting: number) => void>)[name](setting)
+    return [{ text: `Playing ${name}. The neighbors have been notified.`, tone: 'good' }]
+  },
   whoami: () => ['contender (you have not been told yet)'],
   ls: () => ['dice/  mops/  release_forms_unsigned/  definitely_not_a_monster.txt'],
   cat: (args) =>

@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Unit } from '../types'
+import { useSession } from '../composables/useSession'
 import { damageLine, splitName } from '../utils/unitPresentation'
 import { focusFor } from '../utils/portrait'
 import { reducedMotion } from '../utils/motion'
 import FigureArt from './FigureArt.vue'
 
 /**
- * The banner's headliners. One stands in the light in full color with live callouts while the
- * next two wait as blueprints, and they trade places every few seconds.
+ * The banner's headliners. One stands in the light with live callouts while the next two wait
+ * behind, and they trade places every few seconds. Anyone not drawn yet is a silhouette, and
+ * their callouts admit nothing.
  */
 const props = defineProps<{ cast: Unit[] }>()
+const session = useSession()
 
 const ROTATE_MS = 9000
 const index = ref(0)
@@ -22,8 +25,23 @@ const at = (offset: number) => props.cast[(index.value + offset) % props.cast.le
 const hero = computed(() => at(0))
 const left = computed(() => (props.cast.length > 2 ? at(2) : null))
 const right = computed(() => (props.cast.length > 1 ? at(1) : null))
-const name = computed(() => splitName(hero.value.name))
-const damage = computed(() => damageLine(hero.value))
+const calls = computed(() => {
+  const unit = hero.value
+  const shown = session.disclosure(unit)
+  if (shown === 'full') {
+    return [
+      { title: splitName(unit.name).base, detail: `${unit.game}, ${unit.rarity}★ ${unit.role}` },
+      { title: unit.hp, detail: 'hit points' },
+      { title: unit.damage || unit.ac, detail: unit.damage ? unit.damageType || damageLine(unit) : 'armor' },
+    ]
+  }
+  return [
+    shown === 'listed' ? { title: splitName(unit.name).base, detail: `${unit.rarity}★, not drawn yet` } : { title: '???', detail: 'not drawn yet' },
+    { title: '??', detail: 'hit points' },
+    { title: '??', detail: 'damage' },
+  ]
+})
+const known = computed(() => session.disclosure(hero.value) === 'full')
 
 let timer: ReturnType<typeof setInterval> | undefined
 function restart() {
@@ -103,7 +121,13 @@ const leaders = computed(() => {
     <div class="pad" aria-hidden="true"><i></i><i></i><i></i></div>
 
     <div :key="hero.id" class="lead">
-      <FigureArt :unit="hero" look="scan" :alt="hero.name" @size="(w, h) => (natural = { w, h })" />
+      <FigureArt
+        :unit="hero"
+        :look="known ? 'scan' : 'blueprint'"
+        :alt="known ? hero.name : ''"
+        :anonymous="!known"
+        @size="(w, h) => (natural = { w, h })"
+      />
     </div>
 
     <svg v-if="placed" :key="`o${hero.id}`" class="marks" aria-hidden="true">
@@ -121,9 +145,7 @@ const leaders = computed(() => {
     </svg>
 
     <div :key="`c${hero.id}`" class="calls">
-      <p class="call"><b>{{ name.base }}</b>{{ hero.game }}, {{ hero.rarity }}★ {{ hero.role }}</p>
-      <p class="call big"><b>{{ hero.hp }}</b>hit points</p>
-      <p class="call big"><b>{{ hero.damage || hero.ac }}</b>{{ hero.damage ? hero.damageType || damage : 'armor' }}</p>
+      <p v-for="(call, i) in calls" :key="i" class="call" :class="{ big: i }"><b>{{ call.title }}</b>{{ call.detail }}</p>
     </div>
   </div>
 </template>

@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { INTERRUPTED, LINES, STAKES, type Cue } from '../data/announcer'
 import { sfx } from '../audio/sfx'
 import { useSession } from './useSession'
+import { standby } from './useStandby'
 
 /** The voice of the broadcast. Speaks up after big moments and, now and then, for no reason. */
 
@@ -43,8 +44,8 @@ export function useAnnouncer() {
   function schedule() {
     clearTimeout(idle)
     idle = setTimeout(() => {
-      // Talking over a cutscene, or to an empty room, is unprofessional.
-      if (document.hidden || document.body.classList.contains('locked')) schedule()
+      // Talking over a cutscene, a fight or an empty room is unprofessional.
+      if (standby.value || document.hidden || document.body.classList.contains('locked')) schedule()
       else cue('idle')
     }, IDLE_MIN_MS + Math.random() * IDLE_SPREAD_MS)
   }

@@ -24,12 +24,12 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
   everyone**. The dice roll and are saved first; then comes the build-up, face-down cards to flip,
   and a splash for each 5★. *Skip* and *Reveal all* are always there. Banner 2 stays locked until
   round 3 and banner 3 until round 5.
-- **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Assets
-  still up for draw are blueprints; claimed ones are in color.
+- **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Claimed
+  ones are in color. The rest are silhouettes and question marks until somebody draws them.
 - **Ledger**: each contender's team as cards, everyone's losses, or the full draw log in order.
   Open a card to jot down its gear or mark it lost. A lost asset stays on its team, grayed out, and
   never goes back to its banner.
-- **Session**: set the next round, export and import the save file, re-import `characters.csv`,
+- **Session**: set the next round, show or hide the names and rarities of undrawn assets, export and import the save file, re-import `characters.csv`,
   rename banners, reset.
 
 It works on phones and desktops. Players can follow along by opening your exported file on their
@@ -39,6 +39,23 @@ touches yours.
 
 There is no pity system, no reroll card, no rarity weighting, and no auto-rolled HP. HP comes from
 the CSV. Gems, levels and current HP are not tracked either; that is what the notes are for.
+
+### What players can see
+
+Until an asset is drawn, the show gives away nothing but its silhouette and which banner it is on.
+That goes for the Summon stage too, and the Codex filters skip anything they would have to give away.
+*Show names and rarities* on the Session screen lifts that for the whole roster, for a table that
+has earned it. Stats, sponsor, role and full art still wait for the draw. The setting is saved in
+the session file, so players who open your export see what your screen shows.
+
+This hides things on screen, not from anyone determined: the roster is in this repo and in every
+save file.
+
+### Standing by
+
+Click **LIVE** in the header when the screen stays up but the table is busy with something else. It
+changes to **STAND BY** and the show stops filling silences: the announcer only reacts to what you
+do, and nothing appears by itself. It is remembered per browser and is not part of the save.
 
 ### Rounds
 
@@ -54,7 +71,8 @@ Sometimes it starts low and breaks upward. It never does the reverse: gold alway
 
 ### Sound and motion
 
-All sound is synthesized in the browser; the speaker button in the header mutes it and remembers.
+All sound is synthesized in the browser: detuned synths, heavy machinery and a stadium full of
+people. The speaker button in the header mutes it and remembers.
 The arena is WebGL and scales itself down on slow machines. With *reduce motion* turned on in the
 operating system it holds still, and without WebGL2 it falls back to a flat grid. Everything stays
 usable either way.
@@ -156,7 +174,7 @@ where storage is blocked it warns that only exports will persist.
   "savedAt": "2026-07-25T21:00:00.000Z",
   "settings": {
     "classes": ["Barbarian", "..."],
-    "banners": [{ "id": 1, "name": "Opening Act" }]   // name only, nothing to weight
+    "banners": [{ "id": 1, "name": "Budget Cuts" }]   // name only, nothing to weight
   },
   "catalog": [{ "id": 1, "name": "Rawiyah", "bannerId": 1, "rarity": 3, "...": "..." }],
   "players": [
@@ -165,6 +183,7 @@ where storage is blocked it warns that only exports will persist.
   ],
   "dealtClasses": ["Rogue", "Monk"],   // dealt, including classes since burned by a redraw
   "round": 3,   // the round coming up, 1 to 5
+  "rosterKnown": false,   // true while names and rarities of undrawn assets are showing
   "draws": [
     {
       "seq": 1,
@@ -186,8 +205,8 @@ CSV updates past ledger entries too.
 
 Older save files still load. A `version: 1` file has its banner thresholds and per-draw rarity
 fields dropped; a pre-`version: 3` file has its dealt-class pile reconstructed from whatever the
-contenders were holding. A file with no `round` starts at round 1 with every draw intact. Everything
-else is preserved either way.
+contenders were holding. A file with no `round` starts at round 1 with every draw intact. Banners
+still called by an old default name take the new one. Everything else is preserved either way.
 
 ## Running it locally
 

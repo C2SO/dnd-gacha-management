@@ -30,16 +30,24 @@ const openings = computed(() =>
 )
 
 const outdated = computed(() => {
-  const names = session.outdatedAssets.value
-  if (!names.length) return ''
-  const shown = names.slice(0, 3).join(', ')
-  const rest = names.length > 3 ? ` and ${names.length - 3} more` : ''
-  return `${names.length} ${names.length === 1 ? 'asset differs' : 'assets differ'} from the built-in roster: ${shown}${rest}.`
+  const units = session.outdatedAssets.value
+  if (!units.length) return ''
+  // Naming an asset nobody has drawn would give it away, so those are only counted.
+  const names = units.filter((u) => session.disclosure(u) !== 'hidden').map((u) => u.name)
+  const shown = names.slice(0, 3)
+  const rest = units.length - shown.length
+  const list = [...shown, ...(rest ? [`${rest} ${names.length > 3 ? 'more' : 'not drawn yet'}`] : [])].join(', ')
+  return `${units.length} ${units.length === 1 ? 'asset differs' : 'assets differ'} from the built-in roster: ${list}.`
 })
 
 function setRound(round: number) {
   sfx.select()
   session.setRound(round)
+}
+
+function toggleRoster() {
+  sfx.scan(0.5)
+  state.rosterKnown = !state.rosterKnown
 }
 
 function updateRoster() {
@@ -73,7 +81,7 @@ function doReset() {
   report.value = {
     tone: 'ok',
     title: 'Session reset',
-    lines: ['Back to round 1. Classes, draws, deaths, losses and notes cleared. Contenders and assets kept.'],
+    lines: ['Back to round 1. Classes, draws, deaths, losses and notes cleared, and undrawn assets hidden. Contenders and assets kept.'],
   }
 }
 </script>
@@ -122,6 +130,20 @@ function doReset() {
           {{ n }}
         </button>
       </div>
+    </div>
+
+    <div class="panel round">
+      <div>
+        <h2 id="roster">Undrawn assets</h2>
+        <p>
+          {{ state.rosterKnown
+            ? 'Names and rarities are showing for every asset. Everything else waits until it is drawn.'
+            : 'Silhouettes and question marks only. Nothing else shows until an asset is drawn.' }}
+        </p>
+      </div>
+      <button class="btn" type="button" aria-describedby="roster" @click="toggleRoster">
+        {{ state.rosterKnown ? 'Hide names and rarities' : 'Show names and rarities' }}
+      </button>
     </div>
 
     <div class="cols">

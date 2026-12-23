@@ -3,6 +3,10 @@ import { ref } from 'vue'
 /**
  * Every sound in the show, synthesized on the spot. No audio files means nothing to download,
  * nothing to license, and nothing to fall out of sync with the repo.
+ *
+ * The brief is a cyberpunk stadium: heavy machinery and detuned synths on the floor, a crowd in
+ * the seats, and a building big enough to answer back. Bare square and triangle waves are what
+ * made it sound like a handheld console, so nothing here uses one.
  */
 
 const MUTE_KEY = 'even-odds-muted'
@@ -20,6 +24,45 @@ export const muted = ref(readMuted())
 let context: AudioContext | null = null
 let master: GainNode
 let wet: GainNode
+let noise: AudioBuffer
+
+const LEVEL = 0.6
+
+/** A big concrete bowl: a few hard slaps off the far stands, then a long tail that goes dark. */
+function stadium(ctx: AudioContext): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * 3.2)
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate)
+  for (let channel = 0; channel < 2; channel++) {
+    const data = impulse.getChannelData(channel)
+    let last = 0
+    for (let i = 0; i < length; i++) {
+      const age = i / length
+      const dark = 0.25 + age * 0.7
+      last = last * dark + (Math.random() * 2 - 1) * (1 - dark)
+      data[i] = last * (1 - age) ** 2.6
+    }
+    for (const [at, level] of [[0.083, 0.5], [0.171, 0.38], [0.294, 0.26]]) {
+      const start = Math.floor((at + channel * 0.011) * ctx.sampleRate)
+      for (let i = 0; i < 380; i++) data[start + i] += (Math.random() * 2 - 1) * level * (1 - i / 380)
+    }
+  }
+  return impulse
+}
+
+/** Pink-ish noise, shared by everything that hisses, slams or cheers. */
+function pink(ctx: AudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
+  const data = buffer.getChannelData(0)
+  let [a, b, c] = [0, 0, 0]
+  for (let i = 0; i < data.length; i++) {
+    const white = Math.random() * 2 - 1
+    a = 0.997 * a + white * 0.029
+    b = 0.963 * b + white * 0.082
+    c = 0.57 * c + white * 0.27
+    data[i] = (a + b + c + white * 0.18) * 1.5
+  }
+  return buffer
+}
 
 /** Browsers only allow sound after a gesture, so the context is built on first use. */
 function audio(): AudioContext | null {
@@ -28,24 +71,28 @@ function audio(): AudioContext | null {
     if (typeof AudioContext === 'undefined') return null
     context = new AudioContext()
     const limiter = context.createDynamicsCompressor()
-    limiter.threshold.value = -14
-    limiter.ratio.value = 8
-    limiter.connect(context.destination)
-    master = context.createGain()
-    master.gain.value = 0.55
-    master.connect(limiter)
+    limiter.threshold.value = -12
+    limiter.ratio.value = 10
+    limiter.attack.value = 0.002
+    // The limiter makes up its own gain, so the last word on loudness comes after it.
+    const out = context.createGain()
+    out.gain.value = 0.5
+    limiter.connect(out).connect(context.destination)
 
-    const length = context.sampleRate * 2.4
-    const impulse = context.createBuffer(2, length, context.sampleRate)
-    for (let channel = 0; channel < 2; channel++) {
-      const data = impulse.getChannelData(channel)
-      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 3
-    }
-    const hall = context.createConvolver()
-    hall.buffer = impulse
+    // Gentle overdrive on everything, so it sounds pushed through speakers the size of trucks.
+    const drive = context.createWaveShaper()
+    drive.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.6) / Math.tanh(1.6))
+    drive.connect(limiter)
+    master = context.createGain()
+    master.gain.value = LEVEL
+    master.connect(drive)
+
+    const bowl = context.createConvolver()
+    bowl.buffer = stadium(context)
     wet = context.createGain()
-    wet.gain.value = 0.35
-    wet.connect(hall).connect(master)
+    wet.gain.value = 0.8
+    wet.connect(bowl).connect(master)
+    noise = pink(context)
   }
   if (context.state === 'suspended') void context.resume().catch(() => {})
   return context
@@ -58,210 +105,365 @@ export function toggleMuted() {
   } catch {
     // Storage is blocked; the choice lasts as long as the tab does.
   }
-  if (context) master.gain.setTargetAtTime(muted.value ? 0 : 0.55, context.currentTime, 0.02)
+  if (context) master.gain.setTargetAtTime(muted.value ? 0 : LEVEL, context.currentTime, 0.02)
   if (!muted.value) sfx.select()
 }
 
-interface Note {
-  f: number
-  /** Glide target. */
-  to?: number
+/* ---------- instruments ---------- */
+
+interface Shape {
   at?: number
   dur?: number
   gain?: number
-  type?: OscillatorType
   attack?: number
-  /** Share sent to the hall. */
+  /** How long it stays at full before it starts to fade. */
+  hold?: number
+  /** Share sent out into the stadium. */
   echo?: number
 }
 
-function tone({ f, to, at = 0, dur = 0.2, gain = 0.2, type = 'triangle', attack = 0.004, echo = 0 }: Note) {
-  const ctx = audio()
-  if (!ctx) return
-  const start = ctx.currentTime + at
-  const osc = ctx.createOscillator()
+/** A volume envelope, wired to the desk. */
+function fader(ctx: AudioContext, start: number, { dur = 0.2, gain = 0.2, attack = 0.004, hold = 0, echo = 0 }: Shape): GainNode {
   const amp = ctx.createGain()
-  osc.type = type
-  osc.frequency.setValueAtTime(f, start)
-  if (to) osc.frequency.exponentialRampToValueAtTime(to, start + dur)
   amp.gain.setValueAtTime(0.0001, start)
-  amp.gain.exponentialRampToValueAtTime(gain, start + attack)
+  const full = start + Math.min(attack, dur * 0.95)
+  amp.gain.exponentialRampToValueAtTime(gain, full)
+  if (hold) amp.gain.setValueAtTime(gain, Math.min(full + hold, start + dur * 0.97))
   amp.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-  osc.connect(amp).connect(master)
+  amp.connect(master)
   if (echo) {
     const send = ctx.createGain()
     send.gain.value = echo
     amp.connect(send).connect(wet)
   }
-  osc.start(start)
-  osc.stop(start + dur + 0.05)
+  return amp
 }
 
-interface Hiss {
-  from: number
-  to: number
-  at?: number
-  dur?: number
-  gain?: number
-  q?: number
-  attack?: number
-  echo?: number
-}
-
-function hiss({ from, to, at = 0, dur = 0.3, gain = 0.2, q = 1, attack = 0.005, echo = 0 }: Hiss) {
+/** A plain sine. Only for things that really do sound like one: monitors, organs, test tones. */
+function sine({ f, to, ...shape }: Shape & { f: number; to?: number }) {
   const ctx = audio()
   if (!ctx) return
-  const start = ctx.currentTime + at
-  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  const start = ctx.currentTime + (shape.at ?? 0)
+  const end = start + (shape.dur ?? 0.2)
+  const osc = ctx.createOscillator()
+  osc.frequency.setValueAtTime(f, start)
+  if (to) osc.frequency.exponentialRampToValueAtTime(to, end)
+  osc.connect(fader(ctx, start, shape))
+  osc.start(start)
+  osc.stop(end + 0.05)
+}
+
+/** Weight. Falls fast and lands low, like a kick drum or a very large door. */
+function thud({ f = 130, to = 40, ...shape }: Shape & { f?: number; to?: number }) {
+  const ctx = audio()
+  if (!ctx) return
+  const start = ctx.currentTime + (shape.at ?? 0)
+  const dur = shape.dur ?? 0.2
+  const osc = ctx.createOscillator()
+  osc.frequency.setValueAtTime(f, start)
+  osc.frequency.exponentialRampToValueAtTime(to, start + dur * 0.45)
+  osc.connect(fader(ctx, start, { ...shape, dur }))
+  osc.start(start)
+  osc.stop(start + dur + 0.05)
+  // Laptops and phones have no bass at all. The knock on the front is what they get to play.
+  hiss({ from: f * 7, to: f * 3, at: shape.at, dur: Math.min(0.09, dur), gain: (shape.gain ?? 0.2) * 0.45, q: 0.8, echo: shape.echo })
+}
+
+interface Synth extends Shape {
+  notes: number[]
+  /** Glide every note by this factor. */
+  glide?: number
+  /** The filter opens or closes from one to the other. */
+  cutoff?: number
+  sweep?: number
+  q?: number
+  voices?: number
+  /** How far apart the voices drift, in cents. */
+  spread?: number
+}
+
+/** The electric half of the show: stacks of detuned saws behind a moving filter. */
+function synth({ notes, glide, cutoff = 1800, sweep = 260, q = 1.5, voices = 3, spread = 18, ...shape }: Synth) {
+  const ctx = audio()
+  if (!ctx) return
+  const start = ctx.currentTime + (shape.at ?? 0)
+  const end = start + (shape.dur ?? 0.2)
+  const filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(cutoff, start)
+  filter.frequency.exponentialRampToValueAtTime(sweep, end)
+  filter.connect(fader(ctx, start, { ...shape, gain: (shape.gain ?? 0.2) / Math.sqrt(voices) }))
+  for (const f of notes) {
+    for (let v = 0; v < voices; v++) {
+      const osc = ctx.createOscillator()
+      osc.type = 'sawtooth'
+      osc.detune.value = voices > 1 ? ((v / (voices - 1)) * 2 - 1) * spread : 0
+      osc.frequency.setValueAtTime(f, start)
+      if (glide) osc.frequency.exponentialRampToValueAtTime(f * glide, end)
+      osc.connect(filter)
+      osc.start(start)
+      osc.stop(end + 0.05)
+    }
+  }
+}
+
+/** Air, steam, static and debris. */
+function hiss({ from, to, q = 1, ...shape }: Shape & { from: number; to: number; q?: number }) {
+  const ctx = audio()
+  if (!ctx) return
+  const start = ctx.currentTime + (shape.at ?? 0)
+  const end = start + (shape.dur ?? 0.2)
   const source = ctx.createBufferSource()
-  source.buffer = buffer
+  source.buffer = noise
+  source.loop = true
   const filter = ctx.createBiquadFilter()
   filter.type = 'bandpass'
   filter.Q.value = q
   filter.frequency.setValueAtTime(from, start)
-  filter.frequency.exponentialRampToValueAtTime(to, start + dur)
-  const amp = ctx.createGain()
-  amp.gain.setValueAtTime(0.0001, start)
-  amp.gain.exponentialRampToValueAtTime(gain, start + attack)
-  amp.gain.exponentialRampToValueAtTime(0.0001, start + dur)
-  source.connect(filter).connect(amp).connect(master)
-  if (echo) {
-    const send = ctx.createGain()
-    send.gain.value = echo
-    amp.connect(send).connect(wet)
-  }
-  source.start(start)
+  filter.frequency.exponentialRampToValueAtTime(to, end)
+  source.connect(filter).connect(fader(ctx, start, shape))
+  source.start(start, Math.random() * 2.5)
+  source.stop(end + 0.05)
 }
 
-const chord = (notes: number[], note: Omit<Note, 'f'>, strum = 0) =>
-  notes.forEach((f, i) => tone({ ...note, f, at: (note.at ?? 0) + i * strum }))
+/** Struck steel. The overtones do not line up, which is what makes it metal and not a bell tone. */
+function metal({ f, ...shape }: Shape & { f: number }) {
+  const gain = shape.gain ?? 0.1
+  const dur = shape.dur ?? 0.3
+  ;[1, 2.76, 5.4, 8.93].forEach((ratio, i) => sine({ ...shape, f: f * ratio, dur: dur / (1 + i * 0.6), gain: gain / (1 + i * 0.7) }))
+}
+
+/**
+ * Thousands of people. Noise through the shapes a throat makes, wandering a little, wide across
+ * the stands. `turn` below 1 is a groan, above 1 a roar going up.
+ */
+function crowd({ at = 0, dur = 1.5, gain = 0.3, attack = 0.2, turn = 1 }: Omit<Shape, 'echo'> & { turn?: number }) {
+  const ctx = audio()
+  if (!ctx) return
+  const start = ctx.currentTime + at
+  const end = start + dur
+  for (const side of [-1, 1]) {
+    const amp = fader(ctx, start, { dur, gain: gain * 2.2, attack, hold: (dur - attack) * 0.4, echo: 0.5 })
+    const seats = ctx.createStereoPanner()
+    seats.pan.value = side * 0.7
+    // The fader is already on the desk; the seats go in front of it.
+    seats.connect(amp)
+    for (const [f, level] of [[520, 1], [1080, 0.62], [2500, 0.26]]) {
+      const source = ctx.createBufferSource()
+      source.buffer = noise
+      source.loop = true
+      source.playbackRate.value = 0.85 + Math.random() * 0.3
+      const throat = ctx.createBiquadFilter()
+      throat.type = 'bandpass'
+      throat.Q.value = 1.6
+      throat.frequency.setValueAtTime(f, start)
+      throat.frequency.exponentialRampToValueAtTime(f * turn, end)
+      const surge = ctx.createGain()
+      surge.gain.setValueAtTime(level, start)
+      for (let t = start + 0.12; t < end; t += 0.12) surge.gain.linearRampToValueAtTime(level * (0.65 + Math.random() * 0.6), t)
+      source.connect(throat).connect(surge).connect(seats)
+      source.start(start, Math.random() * 2.5)
+      source.stop(end + 0.05)
+    }
+  }
+}
+
+/** The one they sound when somebody scores. */
+function horn({ at = 0, dur = 1.5, gain = 0.3 }: Shape) {
+  synth({ notes: [116.5, 146.8, 174.6, 233.1], at, dur, gain: gain * 0.5, attack: 0.07, hold: dur * 0.6, cutoff: 1100, sweep: 1700, q: 2, voices: 3, spread: 9, echo: 0.6 })
+}
+
+const stomp = (at: number, gain = 0.6) => {
+  thud({ f: 95, to: 42, at, dur: 0.28, gain, echo: 0.3 })
+  hiss({ from: 420, to: 120, at, dur: 0.12, gain: gain * 0.35, echo: 0.4 })
+}
+
+const clap = (at: number, gain = 0.4) =>
+  [0, 0.011, 0.024].forEach((late, i) => hiss({ from: 1500, to: 1000, at: at + late, dur: i === 2 ? 0.16 : 0.02, gain, q: 1.1, echo: 0.6 }))
+
+const heartbeat = (at: number, gain = 0.6) => {
+  thud({ f: 68, to: 40, at, dur: 0.16, gain })
+  thud({ f: 58, to: 36, at: at + 0.15, dur: 0.2, gain: gain * 0.75 })
+}
+
+/* ---------- the show, mostly in D minor ---------- */
 
 export const sfx = {
-  tap: () => tone({ f: 1500, to: 900, dur: 0.05, gain: 0.07, type: 'square' }),
+  tap() {
+    hiss({ from: 2600, to: 1700, dur: 0.03, gain: 0.16, q: 2 })
+    thud({ f: 170, to: 80, dur: 0.05, gain: 0.16 })
+  },
   select() {
-    tone({ f: 660, dur: 0.07, gain: 0.09, type: 'square' })
-    tone({ f: 990, at: 0.05, dur: 0.1, gain: 0.08, type: 'square', echo: 0.2 })
+    hiss({ from: 3200, to: 1500, dur: 0.035, gain: 0.16, q: 2 })
+    thud({ f: 150, to: 58, dur: 0.12, gain: 0.34 })
+    synth({ notes: [73.4, 146.8], dur: 0.2, gain: 0.12, cutoff: 1500, sweep: 160, voices: 2, echo: 0.15 })
   },
+  /** The arena buzzer. */
   deny() {
-    tone({ f: 190, dur: 0.13, gain: 0.16, type: 'sawtooth' })
-    tone({ f: 140, at: 0.12, dur: 0.22, gain: 0.16, type: 'sawtooth' })
+    synth({ notes: [185, 196], dur: 0.14, gain: 0.1, cutoff: 1100, sweep: 800, spread: 30, echo: 0.2 })
+    synth({ notes: [164.8, 174.6], at: 0.18, dur: 0.3, gain: 0.11, cutoff: 1100, sweep: 500, spread: 30, echo: 0.3 })
   },
-  open: () => hiss({ from: 400, to: 5200, dur: 0.22, gain: 0.09, q: 1.5, echo: 0.3 }),
-  close: () => hiss({ from: 4200, to: 350, dur: 0.18, gain: 0.07, q: 1.5 }),
+  open() {
+    hiss({ from: 300, to: 3600, dur: 0.28, gain: 0.2, q: 0.9, attack: 0.05, echo: 0.3 })
+    synth({ notes: [73.4], glide: 1.5, dur: 0.3, gain: 0.14, cutoff: 200, sweep: 1300, attack: 0.08 })
+  },
+  close() {
+    hiss({ from: 2800, to: 240, dur: 0.2, gain: 0.17, q: 0.9 })
+    thud({ f: 120, to: 52, at: 0.1, dur: 0.14, gain: 0.2 })
+  },
 
-  /** The riser under the build-up. */
+  /** The build-up: the bass climbs, the stands stamp faster and faster, everybody gets up. */
   charge(seconds: number) {
-    tone({ f: 48, to: 210, dur: seconds, gain: 0.3, type: 'sawtooth', attack: seconds * 0.7 })
-    tone({ f: 96, to: 640, dur: seconds, gain: 0.11, type: 'square', attack: seconds * 0.8, echo: 0.4 })
-    hiss({ from: 180, to: 7200, dur: seconds, gain: 0.2, q: 0.8, attack: seconds * 0.85, echo: 0.4 })
+    synth({ notes: [36.7, 73.4], glide: 2, dur: seconds, gain: 0.34, cutoff: 90, sweep: 2600, q: 3, voices: 4, spread: 26, attack: seconds * 0.75 })
+    hiss({ from: 220, to: 6400, dur: seconds, gain: 0.2, q: 0.8, attack: seconds * 0.88, echo: 0.3 })
+    crowd({ dur: seconds * 1.05, gain: 0.26, attack: seconds * 0.9, turn: 1.25 })
+    ;[0, 0.22, 0.41, 0.56, 0.68, 0.78, 0.86, 0.92].forEach((share, i) => stomp(share * seconds, 0.26 + i * 0.05))
   },
-  tick: (step: number) => tone({ f: 780 + step * 34, dur: 0.028, gain: 0.05, type: 'square' }),
-  /** A die settling. */
+  tick: (step: number) => hiss({ from: 1700 + step * 130, to: 1300 + step * 110, dur: 0.022, gain: 0.4, q: 3 }),
+  /** A die settling: a clamp closing. */
   lock(index: number) {
-    tone({ f: 220 * 1.122 ** index, dur: 0.16, gain: 0.2, type: 'square', echo: 0.25 })
-    hiss({ from: 2600, to: 500, dur: 0.07, gain: 0.16 })
+    thud({ f: 125 + index * 10, to: 48, dur: 0.2, gain: 0.55 })
+    metal({ f: 290 * 1.09 ** index, dur: 0.3, gain: 0.07, echo: 0.4 })
+    hiss({ from: 2400, to: 700, dur: 0.06, gain: 0.2 })
   },
   impact() {
-    tone({ f: 130, to: 30, dur: 0.75, gain: 0.7, type: 'sine', echo: 0.5 })
-    hiss({ from: 3200, to: 90, dur: 0.65, gain: 0.4, q: 0.5, echo: 0.6 })
+    thud({ f: 125, to: 27, dur: 1.2, gain: 0.95, echo: 0.3 })
+    hiss({ from: 2600, to: 80, dur: 0.9, gain: 0.5, q: 0.5, echo: 0.6 })
+    crowd({ at: 0.05, dur: 1.6, gain: 0.22, attack: 0.1, turn: 0.9 })
   },
   /** The fake-out breaking. */
   upgrade(rarity: number) {
-    hiss({ from: 900, to: 8800, dur: 0.24, gain: 0.3, q: 0.7, echo: 0.6 })
-    const root = rarity === 5 ? 523 : 392
-    chord([root, root * 1.26, root * 1.5, root * 2], { dur: 0.7, gain: 0.13, type: 'sawtooth', echo: 0.7 }, 0.045)
+    const notes = rarity === 5 ? [146.8, 293.7, 349.2, 440, 659.3] : [110, 220, 261.6, 329.6]
+    hiss({ from: 700, to: 8200, dur: 0.3, gain: 0.3, q: 0.7, echo: 0.5 })
+    thud({ f: 140, to: 36, dur: 0.5, gain: 0.7 })
+    synth({ notes, dur: 1, gain: 0.1, cutoff: 600, sweep: 5200, voices: 4, spread: 20, echo: 0.5 })
+    crowd({ dur: 1.5, gain: 0.3, attack: 0.12, turn: 1.2 })
   },
-  deal: (index: number) => hiss({ from: 1500, to: 4400, at: index * 0.08, dur: 0.09, gain: 0.13, q: 2 }),
+  deal(index: number) {
+    hiss({ from: 900, to: 3800, at: index * 0.08, dur: 0.1, gain: 0.22, q: 1.2 })
+    thud({ f: 140, to: 66, at: index * 0.08 + 0.05, dur: 0.07, gain: 0.2 })
+  },
   flip(rarity: number) {
-    hiss({ from: 700, to: 3600, dur: 0.14, gain: 0.16, q: 1.4 })
-    if (rarity === 3) chord([392, 587], { at: 0.09, dur: 0.24, gain: 0.12, echo: 0.3 }, 0.06)
-    if (rarity === 4) chord([392, 494, 587, 784], { at: 0.09, dur: 0.5, gain: 0.13, type: 'sawtooth', echo: 0.6 }, 0.055)
+    hiss({ from: 480, to: 4200, dur: 0.16, gain: 0.24, q: 1.1, attack: 0.05 })
+    thud({ f: 130, to: 46, at: 0.07, dur: 0.22, gain: 0.45 })
+    if (rarity === 3) synth({ notes: [73.4, 146.8, 220], at: 0.08, dur: 0.4, gain: 0.1, cutoff: 1900, sweep: 180, echo: 0.25 })
+    if (rarity === 4) {
+      synth({ notes: [73.4, 146.8, 220, 261.6, 329.6], at: 0.08, dur: 0.95, gain: 0.1, cutoff: 3800, sweep: 300, voices: 4, echo: 0.45 })
+      crowd({ at: 0.1, dur: 1.2, gain: 0.17, attack: 0.12, turn: 1.1 })
+    }
+    // Everyone sees the gold a moment before it lands, and breathes in.
+    if (rarity === 5) crowd({ at: 0.05, dur: 0.75, gain: 0.26, attack: 0.6, turn: 1.4 })
   },
   fiveStar() {
     sfx.impact()
-    chord([262, 330, 392, 523, 659, 784, 1047], { at: 0.1, dur: 1.9, gain: 0.115, type: 'sawtooth', echo: 0.9 }, 0.065)
-    chord([131, 196], { at: 0.1, dur: 2.2, gain: 0.2, echo: 0.5 })
-    ;[1568, 2093, 2637, 3136].forEach((f, i) => tone({ f, at: 0.75 + i * 0.09, dur: 0.5, gain: 0.05, type: 'sine', echo: 1 }))
+    horn({ at: 0.14, dur: 1.9, gain: 0.5 })
+    synth({ notes: [73.4, 146.8, 220, 293.7, 349.2, 440, 659.3], at: 0.1, dur: 2.9, gain: 0.09, cutoff: 500, sweep: 6200, voices: 4, spread: 22, attack: 0.03, echo: 0.6 })
+    crowd({ at: 0.1, dur: 4.4, gain: 0.46, attack: 0.3, turn: 1.12 })
   },
-  scan: (seconds: number) => tone({ f: 220, to: 1760, dur: seconds, gain: 0.05, type: 'square', attack: seconds * 0.4, echo: 0.6 }),
+  scan(seconds: number) {
+    synth({ notes: [110, 164.8], dur: seconds, gain: 0.08, cutoff: 180, sweep: 3400, q: 9, voices: 2, attack: seconds * 0.4, echo: 0.4 })
+    hiss({ from: 900, to: 5200, dur: seconds, gain: 0.07, q: 3, attack: seconds * 0.5 })
+  },
 
   deckDeal(index: number) {
-    for (let i = 0; i < 9; i++) tone({ f: 500 + i * 60, at: index * 0.11 + i * 0.055, dur: 0.03, gain: 0.05, type: 'square' })
-    chord([294, 440, 587], { at: index * 0.11 + 0.5, dur: 0.4, gain: 0.11, type: 'sawtooth', echo: 0.4 }, 0.03)
+    const start = index * 0.11
+    for (let i = 0; i < 9; i++) hiss({ from: 2100 + i * 190, to: 1500 + i * 150, at: start + i * 0.055, dur: 0.028, gain: 0.17, q: 2.5 })
+    thud({ f: 130, to: 45, at: start + 0.5, dur: 0.25, gain: 0.5 })
+    metal({ f: 340, at: start + 0.5, dur: 0.35, gain: 0.04, echo: 0.4 })
+    synth({ notes: [73.4, 146.8, 174.6, 220], at: start + 0.5, dur: 0.55, gain: 0.1, cutoff: 2600, sweep: 220, echo: 0.35 })
   },
+  /** Two beats, a line, and the building losing its breath. */
   death() {
-    tone({ f: 990, dur: 0.09, gain: 0.13, type: 'sine' })
-    tone({ f: 990, at: 0.42, dur: 0.09, gain: 0.13, type: 'sine' })
-    tone({ f: 990, at: 0.84, dur: 2.1, gain: 0.13, type: 'sine', echo: 0.5 })
-    tone({ f: 70, to: 28, at: 0.84, dur: 1.1, gain: 0.5, type: 'sine' })
+    heartbeat(0)
+    heartbeat(0.62, 0.5)
+    sine({ f: 880, at: 1.15, dur: 2, gain: 0.07, echo: 0.5 })
+    thud({ f: 95, to: 28, at: 1.15, dur: 1.5, gain: 0.7, echo: 0.3 })
+    crowd({ at: 1.2, dur: 2.4, gain: 0.34, attack: 0.15, turn: 0.55 })
   },
   revive() {
-    ;[0, 0.32, 0.64].forEach((at) => tone({ f: 990, at, dur: 0.09, gain: 0.13, type: 'sine', echo: 0.2 }))
-    chord([392, 523, 659], { at: 0.7, dur: 0.5, gain: 0.1, echo: 0.4 }, 0.05)
+    synth({ notes: [55, 110], glide: 3, dur: 0.55, gain: 0.16, cutoff: 300, sweep: 4200, q: 5, attack: 0.4 })
+    thud({ f: 150, to: 34, at: 0.56, dur: 0.5, gain: 0.95, echo: 0.3 })
+    hiss({ from: 5200, to: 300, at: 0.56, dur: 0.25, gain: 0.35, q: 0.6, echo: 0.5 })
+    heartbeat(1.05, 0.6)
+    synth({ notes: [73.4, 146.8, 220, 293.7, 370], at: 0.58, dur: 1.5, gain: 0.08, cutoff: 500, sweep: 3800, voices: 4, echo: 0.5 })
+    crowd({ at: 0.62, dur: 2.3, gain: 0.38, attack: 0.18, turn: 1.2 })
   },
-  /** Announcer keying the mic. */
+  /** The announcer keying the PA: a thump, a rush of air, a breath of feedback off the far wall. */
   mic() {
-    hiss({ from: 1800, to: 2400, dur: 0.07, gain: 0.08, q: 3 })
-    tone({ f: 310, to: 250, at: 0.07, dur: 0.12, gain: 0.07, type: 'sawtooth' })
+    thud({ f: 190, to: 90, dur: 0.06, gain: 0.3, echo: 0.8 })
+    hiss({ from: 1300, to: 800, dur: 0.12, gain: 0.18, q: 0.9, echo: 0.9 })
+    sine({ f: 1175, at: 0.06, dur: 0.4, gain: 0.012, attack: 0.2, echo: 1 })
   },
   crash() {
-    for (let i = 0; i < 9; i++) {
-      hiss({ from: 200 + Math.random() * 6000, to: 100 + Math.random() * 3000, at: i * 0.075, dur: 0.06, gain: 0.26, q: 6 })
-      tone({ f: 60 + Math.random() * 900, at: i * 0.08, dur: 0.05, gain: 0.13, type: 'square' })
+    for (let i = 0; i < 10; i++) {
+      hiss({ from: 300 + Math.random() * 5000, to: 150 + Math.random() * 2500, at: i * 0.07, dur: 0.05 + Math.random() * 0.05, gain: 0.36, q: 4 })
     }
-    tone({ f: 420, to: 26, at: 0.55, dur: 0.6, gain: 0.3, type: 'sawtooth' })
+    synth({ notes: [110, 146.8, 155.6], glide: 0.25, at: 0.12, dur: 1.1, gain: 0.2, cutoff: 4200, sweep: 140, q: 3, voices: 4, spread: 45 })
+    thud({ f: 90, to: 30, at: 0.85, dur: 0.8, gain: 0.6, echo: 0.4 })
+    crowd({ at: 0.35, dur: 1.7, gain: 0.26, attack: 0.15, turn: 0.6 })
   },
   synergy() {
-    chord([330, 415, 494, 659], { dur: 0.32, gain: 0.12, type: 'square', echo: 0.4 }, 0.085)
-    chord([659, 831, 988], { at: 0.4, dur: 0.9, gain: 0.1, type: 'sawtooth', echo: 0.8 })
+    stomp(0)
+    stomp(0.22)
+    clap(0.44)
+    synth({ notes: [73.4, 146.8, 220, 293.7, 349.2, 440], at: 0.66, dur: 1.7, gain: 0.09, cutoff: 700, sweep: 5000, voices: 4, echo: 0.5 })
+    stomp(0.66, 0.8)
+    crowd({ at: 0.68, dur: 2.4, gain: 0.36, attack: 0.15, turn: 1.15 })
   },
   fanfare() {
-    const line: [number, number, number][] = [
-      [392, 0, 0.13], [392, 0.15, 0.13], [392, 0.3, 0.13], [523, 0.45, 0.42],
-      [466, 0.9, 0.18], [523, 1.1, 0.18], [659, 1.3, 1.2],
+    const line: [f: number, at: number, dur: number][] = [
+      [293.7, 0, 0.16], [293.7, 0.15, 0.16], [293.7, 0.3, 0.16], [392, 0.45, 0.46],
+      [349.2, 0.9, 0.22], [392, 1.1, 0.22], [493.9, 1.3, 1.6],
     ]
     for (const [f, at, dur] of line) {
-      tone({ f, at, dur, gain: 0.16, type: 'sawtooth', echo: 0.5 })
-      tone({ f: f * 1.5, at, dur, gain: 0.07, type: 'square', echo: 0.5 })
+      synth({ notes: [f / 2, f, f * 1.5], at, dur, gain: 0.17, attack: 0.02, cutoff: 2600, sweep: 1500, voices: 4, spread: 14, echo: 0.35 })
+      stomp(at, 0.4)
     }
-    hiss({ from: 900, to: 1500, at: 1.3, dur: 2.2, gain: 0.12, q: 0.4, attack: 0.5, echo: 0.8 })
+    horn({ at: 1.32, dur: 1.8, gain: 0.4 })
+    crowd({ at: 0.2, dur: 4.6, gain: 0.44, attack: 1.2, turn: 1.15 })
   },
   organ() {
     const bars = [[131, 262, 330, 392], [110, 220, 262, 330], [87, 175, 220, 262], [98, 196, 247, 294], [131, 262, 330, 523]]
     bars.forEach((notes, bar) =>
       notes.forEach((f) =>
         [1, 2, 4].forEach((harmonic, i) =>
-          tone({
-            f: f * harmonic,
-            at: bar * 1.5,
-            dur: bar === 4 ? 4 : 1.7,
-            gain: 0.055 / (i + 1),
-            type: 'sine',
-            attack: 0.09,
-            echo: 0.9,
-          }),
+          sine({ f: f * harmonic, at: bar * 1.5, dur: bar === 4 ? 4 : 1.7, gain: 0.06 / (i + 1), attack: 0.09, echo: 0.6 }),
         ),
       ),
     )
   },
-  blessing: () => chord([784, 988, 1175, 1568], { dur: 0.9, gain: 0.06, type: 'sine', echo: 1 }, 0.09),
+  /** A chapel bell and the choir behind it. */
+  blessing() {
+    metal({ f: 440, dur: 1.8, gain: 0.05, echo: 0.8 })
+    synth({ notes: [220, 277.2, 329.6, 440], dur: 1.9, gain: 0.07, attack: 0.35, cutoff: 700, sweep: 1100, voices: 4, spread: 12, echo: 0.7 })
+  },
   gallop() {
     for (let i = 0; i < 26; i++) {
       const at = i * 0.115 + (i % 3) * 0.018
       const swell = Math.sin((i / 26) * Math.PI)
-      tone({ f: 105 + (i % 4) * 12, to: 42, at, dur: 0.09, gain: 0.04 + swell * 0.36, type: 'sine' })
-      hiss({ from: 500, to: 160, at, dur: 0.05, gain: 0.03 + swell * 0.13 })
+      thud({ f: 105 + (i % 4) * 12, to: 42, at, dur: 0.12, gain: 0.05 + swell * 0.5 })
+      hiss({ from: 500, to: 160, at, dur: 0.06, gain: 0.04 + swell * 0.22 })
     }
+    crowd({ dur: 3.6, gain: 0.36, attack: 1.7, turn: 1.1 })
   },
   /** The tone a dead channel makes. */
-  offAir: () => tone({ f: 1000, dur: 1.6, gain: 0.07, type: 'sine', attack: 0.01 }),
-  register() {
-    tone({ f: 2093, dur: 0.09, gain: 0.1, type: 'square' })
-    tone({ f: 2637, at: 0.08, dur: 0.4, gain: 0.1, type: 'square', echo: 0.5 })
+  offAir() {
+    sine({ f: 1000, dur: 1.6, gain: 0.07, attack: 0.01 })
+    synth({ notes: [60], dur: 1.6, gain: 0.08, cutoff: 260, sweep: 240, voices: 2, spread: 6 })
   },
-  whisper: () => hiss({ from: 900, to: 260, dur: 2.6, gain: 0.07, q: 5, attack: 1.2, echo: 1 }),
-  key: () => tone({ f: 1100 + Math.random() * 500, dur: 0.02, gain: 0.04, type: 'square' }),
-  turn: () => tone({ f: 330, to: 440, dur: 0.05, gain: 0.07, type: 'square' }),
+  register() {
+    hiss({ from: 1800, to: 900, dur: 0.05, gain: 0.3, q: 1.5 })
+    metal({ f: 620, at: 0.07, dur: 0.7, gain: 0.08, echo: 0.3 })
+    metal({ f: 830, at: 0.15, dur: 1, gain: 0.07, echo: 0.4 })
+  },
+  whisper() {
+    hiss({ from: 900, to: 260, dur: 2.6, gain: 0.12, q: 5, attack: 1.2, echo: 0.9 })
+    crowd({ dur: 2.8, gain: 0.09, attack: 1.4, turn: 0.75 })
+  },
+  key() {
+    hiss({ from: 2900 + Math.random() * 900, to: 2000, dur: 0.014, gain: 0.2, q: 2 })
+    thud({ f: 230, to: 120, dur: 0.025, gain: 0.1 })
+  },
+  turn: () => synth({ notes: [82.4, 164.8], glide: 1.35, dur: 0.11, gain: 0.14, cutoff: 700, sweep: 2600, voices: 2 }),
 }

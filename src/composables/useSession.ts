@@ -1,6 +1,15 @@
 import { computed, reactive, ref, watch } from 'vue'
-import type { Draw, Player, SessionFile, Unit } from '../types'
-import { bannerFallback, buildDefaultSession, BUNDLED_CATALOG, createPlayer, MAX_PLAYERS, opensBefore, ROUNDS } from '../data/defaults'
+import type { Disclosure, Draw, Player, SessionFile, Unit } from '../types'
+import {
+  bannerFallback,
+  buildDefaultSession,
+  BUNDLED_CATALOG,
+  createPlayer,
+  currentBannerName,
+  MAX_PLAYERS,
+  opensBefore,
+  ROUNDS,
+} from '../data/defaults'
 import { availableByRarity, availableClasses, drawClassFrom, summonMany } from '../utils/drawEngine'
 
 const STORAGE_KEY = 'dnd-gacha-session-v1'
@@ -48,6 +57,7 @@ function assign(next: SessionFile) {
   state.draws = next.draws
   state.dealtClasses = next.dealtClasses
   state.round = next.round
+  state.rosterKnown = next.rosterKnown
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -115,7 +125,7 @@ export function migrate(input: SessionFile): SessionFile {
       classes: input.settings?.classes?.length ? input.settings.classes : base.settings.classes,
       // Strip any leftover v1 rarity thresholds; banners now carry nothing but a name.
       banners: (input.settings?.banners?.length ? input.settings.banners : base.settings.banners).map(
-        (b) => ({ id: b.id, name: b.name }),
+        (b) => ({ id: b.id, name: currentBannerName(b) }),
       ),
     },
     catalog: input.catalog?.length ? input.catalog : base.catalog,
@@ -145,6 +155,7 @@ export function migrate(input: SessionFile): SessionFile {
       input.dealtClasses ??
       (input.players ?? []).map((p) => p.className).filter((c): c is string => !!c),
     round: clampRound(input.round),
+    rosterKnown: !!input.rosterKnown,
   }
 }
 
@@ -192,6 +203,11 @@ export function useSession() {
   function remainingOn(bannerId: number): number {
     const stock = stockFor(bannerId)
     return stock[3] + stock[4] + stock[5]
+  }
+
+  function disclosure(unit: Unit): Disclosure {
+    if (takenUnitIds.value.has(unit.id)) return 'full'
+    return state.rosterKnown ? 'listed' : 'hidden'
   }
 
   function isOpen(bannerId: number): boolean {
@@ -336,20 +352,20 @@ export function useSession() {
   }
 
   /**
-   * Names of the assets that no longer match the roster this build shipped with. A save carries
+   * The assets that no longer match the roster this build shipped with. A save carries
    * its own copy of the catalog, so a fix to the CSV shows up here instead of changing stats in
    * the middle of a fight.
    */
   const outdatedAssets = computed(() => {
     const current = new Map(state.catalog.filter((u) => !u.retired).map((u) => [u.id, u]))
-    const names: string[] = []
+    const outdated: Unit[] = []
     for (const unit of BUNDLED_CATALOG) {
       const mine = current.get(unit.id)
       const keys = Object.keys(unit) as (keyof Unit)[]
-      if (!mine || keys.some((key) => JSON.stringify(mine[key]) !== JSON.stringify(unit[key]))) names.push(unit.name)
+      if (!mine || keys.some((key) => JSON.stringify(mine[key]) !== JSON.stringify(unit[key]))) outdated.push(unit)
       current.delete(unit.id)
     }
-    return [...names, ...[...current.values()].map((u) => u.name)]
+    return [...outdated, ...current.values()]
   })
 
   function useBundledCatalog() {
@@ -369,6 +385,7 @@ export function useSession() {
     }
     state.draws = []
     state.round = 1
+    state.rosterKnown = false
   }
 
   return {
@@ -386,6 +403,7 @@ export function useSession() {
     drawsByPlayer,
     stockFor,
     remainingOn,
+    disclosure,
     isOpen,
     setRound,
     addPlayer,

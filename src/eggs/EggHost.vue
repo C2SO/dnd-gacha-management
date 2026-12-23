@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { overRedTrail } from '../arena/useArena'
 import { sfx } from '../audio/sfx'
+import { standby } from '../composables/useStandby'
 import { reducedMotion } from '../utils/motion'
 import { useEggs } from './useEggs'
 import WatchingCrowd from './WatchingCrowd.vue'
@@ -28,12 +29,15 @@ const details = computed(() => (eggs.scene.value && Object.keys(eggs.scene.value
 
 const PASSWORD = 'praise'
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
-const IDLE_MS = 100_000
+const IDLE_MS = 180_000
+/** One visit is a joke. Every few minutes for a whole fight is a problem. */
+const AUDIENCE_REST_MS = 20 * 60_000
 
 let typed = ''
 let combo = 0
 const watched = ref(false)
 let idle: ReturnType<typeof setTimeout> | undefined
+let lastVisit = -Infinity
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
@@ -86,8 +90,10 @@ function stir() {
   if (watched.value) watched.value = false
   clearTimeout(idle)
   idle = setTimeout(() => {
-    if (document.hidden || document.body.classList.contains('locked')) return stir()
+    const resting = performance.now() - lastVisit < AUDIENCE_REST_MS
+    if (standby.value || resting || document.hidden || document.body.classList.contains('locked')) return stir()
     watched.value = true
+    lastVisit = performance.now()
     sfx.whisper()
   }, IDLE_MS)
 }
@@ -119,7 +125,7 @@ onBeforeUnmount(() => {
 
 <template>
   <component :is="active" v-if="active && eggs.scene.value" :key="eggs.scene.value.id" v-bind="details" @close="eggs.end" />
-  <WatchingCrowd v-if="watched" :still="reducedMotion()" />
+  <WatchingCrowd v-if="watched" :still="reducedMotion()" @leave="stir" />
   <Teleport to="body">
     <Transition name="drift">
       <p v-if="eggs.whisper.value" :key="eggs.whisper.value.key" class="whisper" role="status">{{ eggs.whisper.value.text }}</p>

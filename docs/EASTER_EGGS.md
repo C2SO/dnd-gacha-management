@@ -9,8 +9,8 @@ Twenty things are hidden in the show. None of them can change a draw or write to
 | Egg | How to find it |
 | --- | --- |
 | **Chapel of the Final Furlong** | Type `praise` anywhere outside a text box. All 18 Umas in stained glass, with a candle lit for each one drawn. Tap a saint for a prayer. On phones, pray at five horseshoes instead. |
-| **Horseshoe blessings** | Every Uma card has a faint horseshoe in the corner. Tap it. |
-| **Broadcast control** | Press the backtick key. Try `help`, `odds`, `survivors`, `ls`, `cat`, and `sudo rig 5star`. |
+| **Horseshoe blessings** | Every drawn Uma's card has a faint horseshoe in the corner. Tap it. |
+| **Broadcast control** | Press the backtick key. Try `help`, `odds`, `survivors`, `ls`, `cat`, and `sudo rig 5star`. `sound` lists every sound in the show, and `sound fiveStar` plays one. |
 | **Light cycles** | On the Summon screen, click the red light trail running across the grid. `cycles` in broadcast control also works, which is handy if the trail will not hold still. |
 | **The real terms and conditions** | Up up down down left right left right B A. |
 | **The browser console** | Open it. Someone left a note. (This one is free and not part of the twenty.) |
@@ -19,7 +19,7 @@ Twenty things are hidden in the show. None of them can change a draw or write to
 
 | Egg | How to find it |
 | --- | --- |
-| **Pity counter and gem shop** | Summon screen, under the pool meter. Keep clicking the first. Everything in the second is for sale and nothing can be bought. |
+| **Pity counter and gem shop** | Summon screen, under the pool meter. The first really counts the contender's draws since their last 5★, and really does nothing. Keep clicking it. Everything in the second is for sale and nothing can be bought. |
 | **Memorial wall** | Click the "0 survivors last season" counter. This season's contenders are already on it. |
 | **Interrupting the announcer** | Click his speech bubble while he is talking. Then do it again. |
 
@@ -31,7 +31,7 @@ Twenty things are hidden in the show. None of them can change a draw or write to
 | **Stampede** | Three or more Umas in one summon. |
 | **Natural 1** | A draw that rolls a 1 crashes the broadcast before the card turns. The draw still counts. |
 | **Off air** | Draw the last asset on a banner. |
-| **The audience** | Leave it alone for about 100 seconds. |
+| **The audience** | Leave it alone for three minutes. They go home after half a minute and stay away for twenty. *Stand by* keeps them out. |
 | **After midnight** | Between midnight and 5am local time the sponsors stop trying. |
 
 ## Teams with history
