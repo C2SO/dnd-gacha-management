@@ -38,6 +38,20 @@ export function currentBannerName({ id, name }: Banner): string {
   return FORMER_NAMES[id - 1] === name ? (DEFAULT_BANNERS.find((b) => b.id === id)?.name ?? name) : name
 }
 
+/**
+ * Portrait links the built-in roster used to carry whose art has since left its host. Saves keep their
+ * own copy of the roster, so without this they would go on asking for a picture that is not there.
+ */
+const MOVED_ART: Record<string, string> = {
+  'https://static.wikia.nocookie.net/umamusume/images/8/80/Nicenaturegame.png':
+    'https://static.wikia.nocookie.net/umamusume/images/a/ad/Nice_Nature_%28Race%29.png',
+}
+
+export function withCurrentArt(unit: Unit): Unit {
+  const imageUrl = MOVED_ART[unit.imageUrl]
+  return imageUrl ? { ...unit, imageUrl } : unit
+}
+
 export const ROUNDS = 5
 
 /** The round each banner opens before. A banner not listed here is open from the start. */

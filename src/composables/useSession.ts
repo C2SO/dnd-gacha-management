@@ -9,6 +9,7 @@ import {
   MAX_PLAYERS,
   opensBefore,
   ROUNDS,
+  withCurrentArt,
 } from '../data/defaults'
 import { availableByRarity, availableClasses, drawClassFrom, summonMany } from '../utils/drawEngine'
 
@@ -128,7 +129,7 @@ export function migrate(input: SessionFile): SessionFile {
         (b) => ({ id: b.id, name: currentBannerName(b) }),
       ),
     },
-    catalog: input.catalog?.length ? input.catalog : base.catalog,
+    catalog: input.catalog?.length ? input.catalog.map(withCurrentArt) : base.catalog,
     players: (input.players ?? []).map((p) => ({
       id: p.id ?? createPlayer(p.name ?? 'Contender').id,
       name: p.name ?? 'Contender',
