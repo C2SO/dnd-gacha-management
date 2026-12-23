@@ -79,6 +79,7 @@ function toggleFallen(player: Player) {
         :can-remove="session.canRemovePlayer(player.id)"
         :can-draw="remaining > 0"
         @rename="session.renamePlayer(player.id, $event)"
+        @note="session.setNote(player, $event)"
         @draw="session.drawClass(player.id)"
         @remove="session.removePlayer(player.id)"
         @fall="toggleFallen(player)"

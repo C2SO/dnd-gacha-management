@@ -31,6 +31,15 @@ export const DEFAULT_BANNERS: Banner[] = [
   { id: 3, name: 'Main Event' },
 ]
 
+export const ROUNDS = 5
+
+/** The round each banner opens before. A banner not listed here is open from the start. */
+const BANNER_OPENS: Record<number, number> = { 2: 3, 3: 5 }
+
+export function opensBefore(bannerId: number): number {
+  return BANNER_OPENS[bannerId] ?? 1
+}
+
 export const DEFAULT_PLAYER_COUNT = 4
 export const MAX_PLAYERS = DND_CLASSES.length
 
@@ -81,6 +90,7 @@ export function buildDefaultSession(): SessionFile {
     players: Array.from({ length: DEFAULT_PLAYER_COUNT }, (_, i) => createPlayer(`Contender ${i + 1}`)),
     draws: [],
     dealtClasses: [],
+    round: 1,
   }
 }
 

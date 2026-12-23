@@ -80,8 +80,9 @@ function reset() {
 
 function noteFor(unit: Unit): string {
   const holder = session.claimedBy.value.get(unit.id)?.name
-  if (holder !== undefined) return unit.retired ? `${holder || 'Unnamed'}, retired` : holder || 'Unnamed'
-  return unit.retired ? 'Retired' : ''
+  if (holder === undefined) return unit.retired ? 'Retired' : ''
+  const lost = session.drawByUnit.value.get(unit.id)?.lost
+  return [holder || 'Unnamed', lost && 'lost', unit.retired && 'retired'].filter(Boolean).join(', ')
 }
 </script>
 

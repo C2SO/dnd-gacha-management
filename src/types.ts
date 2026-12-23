@@ -67,6 +67,8 @@ export interface Player {
    * class and assets and can still summon. Absent means alive, so older saves need no upgrade.
    */
   fallen?: boolean
+  /** Free text: gems, level, wounds, whatever has to survive until the next sitting. */
+  note?: string
 }
 
 export interface Draw {
@@ -83,6 +85,13 @@ export interface Draw {
   poolSize: number
   /** ISO timestamp. */
   at: string
+  /**
+   * The round this asset was lost in; absent while it still stands. It lives on the draw rather
+   * than on the unit because a CSV import replaces the catalog, and this has to outlive that.
+   */
+  lost?: number
+  /** Free text about this asset, such as the gear it carries. */
+  note?: string
 }
 
 export interface SessionSettings {
@@ -105,11 +114,16 @@ export interface SessionFile {
    * it back, so no class is ever dealt twice.
    */
   dealtClasses: string[]
+  /** The round coming up, 1 to 5. Opens banners and sets the announcer's tone. */
+  round: number
 }
 
 export const SESSION_FORMAT = 'dnd-gacha-session'
 /**
  * v2 dropped per-banner rarity thresholds in favor of flat Even Odds draws.
  * v3 added `dealtClasses` so classes are consumed from a deck rather than reshuffled.
+ *
+ * Optional additions (`fallen`, `lost`, `note`, `round`) have not needed a new version: older
+ * files simply lack them and `migrate` fills in the rest.
  */
 export const SESSION_VERSION = 3

@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { ACTS, INTERRUPTED, LINES, type Cue } from '../data/announcer'
+import { INTERRUPTED, LINES, STAKES, type Cue } from '../data/announcer'
 import { sfx } from '../audio/sfx'
 import { useSession } from './useSession'
 
@@ -27,15 +27,16 @@ function say(text: string) {
 export function useAnnouncer() {
   const { state } = useSession()
 
-  function cue(kind: Cue, name?: string) {
+  function cue(kind: Cue, name?: string, details: Record<string, string | number> = {}) {
     if (Math.random() > (CHANCE[kind] ?? 1)) return
-    const act = ACTS.find((a) => state.draws.length >= a.from)?.act ?? 'showtime'
-    const lines = LINES[kind][act]
+    const stakes = STAKES.find((s) => state.round >= s.from)?.stakes ?? 'low'
+    const lines = LINES[kind][stakes]
     const fresh = lines.filter((line) => !recent.includes(line))
     const line = (fresh.length ? fresh : lines)[Math.floor(Math.random() * (fresh.length || lines.length))]
     recent.push(line)
     if (recent.length > 8) recent.shift()
-    say(line.replaceAll('{name}', name || 'contender'))
+    const words: Record<string, string | number> = { name: name || 'contender', ...details }
+    say(line.replace(/\{(\w+)\}/g, (slot, key) => String(words[key] ?? slot)))
     schedule()
   }
 

@@ -48,7 +48,7 @@ watch(tab, (id) => setRestingMood(id === 'summon' ? MOODS.stage : MOODS.page), {
 
   <header class="top">
     <p class="logo">EVEN<i>//</i>ODDS</p>
-    <p class="live"><b>LIVE</b><span>{{ isLateNight() ? 'The Thunderdome after dark' : 'The Thunderdome, season 41' }}</span></p>
+    <p class="live"><b>LIVE</b><span>{{ isLateNight() ? 'The Thunderdome after dark' : `The Thunderdome, season 41, round ${session.state.round}` }}</span></p>
 
     <nav aria-label="Sections">
       <button v-for="item in tabs" :key="item.id" type="button" :aria-current="tab === item.id ? 'page' : undefined" @click="visit(item.id)">

@@ -2,6 +2,8 @@
 import { computed, onMounted } from 'vue'
 import type { Unit } from '../types'
 import { splitName } from '../utils/unitPresentation'
+import { useAnnouncer } from '../composables/useAnnouncer'
+import { useSession } from '../composables/useSession'
 import { isUma } from '../eggs/lore'
 import { sfx } from '../audio/sfx'
 import Horseshoe from '../eggs/Horseshoe.vue'
@@ -17,12 +19,30 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ close: [] }>()
 
+const session = useSession()
+const announcer = useAnnouncer()
+
 const name = computed(() => splitName(props.unit.name))
+/** Set once somebody holds this asset, which is when it starts having a history. */
+const draw = computed(() => session.drawByUnit.value.get(props.unit.id))
 
 onMounted(sfx.open)
 
 function close() {
   sfx.close()
+  emit('close')
+}
+
+/** Closes afterwards: mid-fight this is a two-tap job, and the announcer needs the room. */
+function toggleLost() {
+  if (!draw.value) return
+  const round = draw.value.lost ?? session.state.round
+  session.toggleLost(draw.value)
+  const { lost, playerId } = draw.value
+  const count = session.drawsByPlayer.value.get(playerId)?.filter((d) => d.lost).length ?? 0
+  announcer.cue(lost ? 'lost' : 'back', session.playerById.value.get(playerId)?.name, { asset: name.value.base, round, count })
+  if (lost) sfx.deny()
+  else sfx.revive()
   emit('close')
 }
 </script>
@@ -50,7 +70,22 @@ function close() {
           <template v-if="roll !== null">Rolled {{ poolSize ? `${roll} of ${poolSize}` : roll }}.</template>
           {{ ' ' }}<strong v-if="claimedBy">Fights for {{ claimedBy }}.</strong>
           {{ ' ' }}<strong v-if="unit.retired" class="retired">Retired: out of the draw pool.</strong>
+          {{ ' ' }}<strong v-if="draw?.lost" class="retired">Lost in round {{ draw.lost }}.</strong>
         </p>
+
+        <div v-if="draw" class="record">
+          <textarea
+            :value="draw.note"
+            rows="2"
+            maxlength="400"
+            placeholder="Notes: gear, HP left"
+            :aria-label="`Notes for ${unit.name}`"
+            @input="session.setNote(draw, ($event.target as HTMLTextAreaElement).value)"
+          ></textarea>
+          <button class="btn" :class="{ 'btn-danger': !draw.lost }" type="button" @click="toggleLost">
+            {{ draw.lost ? 'Revive' : 'Mark lost' }}
+          </button>
+        </div>
 
         <StatSheet :unit="unit" />
       </div>
@@ -130,6 +165,18 @@ h2 {
 
 .facts .retired {
   color: var(--red-soft);
+}
+
+.record {
+  display: flex;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.record textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
 }
 
 @media (max-width: 720px) {

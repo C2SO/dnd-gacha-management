@@ -1,6 +1,6 @@
 # EVEN//ODDS, live from the Thunderdome
 
-A front-end-only Vue 3 app for running a cyberpunk D&D one-shot. Contenders are dealt classes,
+A front-end-only Vue 3 app for running a cyberpunk D&D mini-campaign. Contenders are dealt classes,
 corporate sponsors supply the assets they fight beside, and the ledger records who drew what,
 staged as the broadcast of a blood sport that some seasons nobody survives. No server, no database,
 no accounts: the whole session lives in the browser and travels as a single JSON file.
@@ -17,15 +17,20 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
 
 - **Draft**: classes are dealt from a deck. Redrawing burns the class you were holding and deals
   the next one, so a class is never dealt twice and nobody gets to pick. The deck at the bottom
-  shows where every class went. Contenders can be marked dead here, and revived.
+  shows where every class went. Contenders can be marked dead here, and revived, and each has a
+  note for gems, level and wounds.
 - **Summon**: pick a contender, a banner and 1 to 5 draws. Each draw rolls a die with one face per
   remaining asset, so a 5★ is no rarer to draw than a 3★. Anything drawn leaves the banner **for
   everyone**. The dice roll and are saved first; then comes the build-up, face-down cards to flip,
-  and a splash for each 5★. *Skip* and *Reveal all* are always there.
+  and a splash for each 5★. *Skip* and *Reveal all* are always there. Banner 2 stays locked until
+  round 3 and banner 3 until round 5.
 - **Codex**: every asset on file, filterable by sponsor, banner, rarity, role and status. Assets
   still up for draw are blueprints; claimed ones are in color.
-- **Ledger**: each contender's team as cards, or the full draw log in order.
-- **Session**: export and import the save file, re-import `characters.csv`, rename banners, reset.
+- **Ledger**: each contender's team as cards, everyone's losses, or the full draw log in order.
+  Open a card to jot down its gear or mark it lost. A lost asset stays on its team, grayed out, and
+  never goes back to its banner.
+- **Session**: set the next round, export and import the save file, re-import `characters.csv`,
+  rename banners, reset.
 
 It works on phones and desktops. Players can follow along by opening your exported file on their
 own device: use *Import session JSON*, or drop the file anywhere on the page. It opens on the teams,
@@ -33,7 +38,14 @@ and asks first if it would replace draws already recorded there. What they do in
 touches yours.
 
 There is no pity system, no reroll card, no rarity weighting, and no auto-rolled HP. HP comes from
-the CSV.
+the CSV. Gems, levels and current HP are not tracked either; that is what the notes are for.
+
+### Rounds
+
+The *Next round* buttons on the Session screen are the only clock in the show. Move them on after
+each fight: they open banners and raise the stakes in what the announcer says. Moving back is fine,
+and locking a banner again never touches what was already drawn. Which banner opens when is set by
+`BANNER_OPENS` in [`src/data/defaults.ts`](src/data/defaults.ts).
 
 ### What the build-up tells you
 
@@ -50,7 +62,7 @@ usable either way.
 ### The announcer
 
 Everything the announcer says lives in [`src/data/announcer.ts`](src/data/announcer.ts), grouped by
-what just happened and how far into the session the table is. Edit it freely; nothing else depends
+what just happened and which round is coming up. Edit it freely; nothing else depends
 on the wording.
 
 There are also things hidden in the show. [docs/EASTER_EGGS.md](docs/EASTER_EGGS.md) lists them all,
@@ -93,6 +105,10 @@ Either way, **existing draws are never cleared**. Characters are matched on the 
 | ID only in the new CSV | Added to the pool as summonable |
 | ID gone, nobody had pulled them | Removed |
 | ID gone, but someone already pulled them | Kept and marked **retired** — out of the pool, still in the codex and ledger |
+
+A save carries its own copy of the roster, so a CSV fix that has been deployed does not change
+stats in a session that is already running. The Session screen says when the two differ and offers
+to update; it never does so by itself, and it will also point out assets you imported yourself.
 
 Because identity is the `ID` column, you can rename a character freely without breaking history.
 Changing an `ID`, on the other hand, makes it a different character.
@@ -144,10 +160,11 @@ where storage is blocked it warns that only exports will persist.
   },
   "catalog": [{ "id": 1, "name": "Rawiyah", "bannerId": 1, "rarity": 3, "...": "..." }],
   "players": [
-    { "id": "contender-…", "name": "Contender 1", "className": "Rogue" },
+    { "id": "contender-…", "name": "Contender 1", "className": "Rogue", "note": "600 gems, level 4" },   // optional
     { "id": "contender-…", "name": "Contender 2", "className": "Monk", "fallen": true }   // only present once dead
   ],
   "dealtClasses": ["Rogue", "Monk"],   // dealt, including classes since burned by a redraw
+  "round": 3,   // the round coming up, 1 to 5
   "draws": [
     {
       "seq": 1,
@@ -156,7 +173,9 @@ where storage is blocked it warns that only exports will persist.
       "bannerId": 1,
       "roll": 17,       // face rolled
       "poolSize": 30,   // faces on the die, i.e. assets available at the time
-      "at": "2026-07-25T21:00:00.000Z"
+      "at": "2026-07-25T21:00:00.000Z",
+      "lost": 2,                    // only present once lost: the round it happened in
+      "note": "Signature Weapon"    // optional
     }
   ]
 }
@@ -167,7 +186,8 @@ CSV updates past ledger entries too.
 
 Older save files still load. A `version: 1` file has its banner thresholds and per-draw rarity
 fields dropped; a pre-`version: 3` file has its dealt-class pile reconstructed from whatever the
-contenders were holding. Everything else is preserved either way.
+contenders were holding. A file with no `round` starts at round 1 with every draw intact. Everything
+else is preserved either way.
 
 ## Running it locally
 

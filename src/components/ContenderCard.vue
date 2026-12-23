@@ -18,7 +18,7 @@ const props = withDefaults(
   }>(),
   { canRemove: false, canDraw: true, index: 0 },
 )
-defineEmits<{ rename: [name: string]; draw: []; remove: []; fall: [] }>()
+defineEmits<{ rename: [name: string]; note: [text: string]; draw: []; remove: []; fall: [] }>()
 
 const display = ref<string | null>(props.player.className)
 const rolling = ref(false)
@@ -84,6 +84,15 @@ watch(
         Remove
       </button>
     </div>
+
+    <textarea
+      :value="player.note"
+      rows="2"
+      maxlength="400"
+      placeholder="Notes: gems, level, wounds"
+      :aria-label="`Notes for ${player.name || 'this contender'}`"
+      @input="$emit('note', ($event.target as HTMLTextAreaElement).value)"
+    ></textarea>
 
     <div class="row">
       <button
@@ -185,6 +194,10 @@ input {
   min-width: 0;
   font-size: 1.1rem;
   font-weight: 600;
+}
+
+textarea {
+  resize: vertical;
 }
 
 .grow {

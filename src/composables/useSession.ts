@@ -1,6 +1,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type { Draw, Player, SessionFile, Unit } from '../types'
-import { bannerFallback, buildDefaultSession, createPlayer, MAX_PLAYERS } from '../data/defaults'
+import { bannerFallback, buildDefaultSession, BUNDLED_CATALOG, createPlayer, MAX_PLAYERS, opensBefore, ROUNDS } from '../data/defaults'
 import { availableByRarity, availableClasses, drawClassFrom, summonMany } from '../utils/drawEngine'
 
 const STORAGE_KEY = 'dnd-gacha-session-v1'
@@ -47,6 +47,7 @@ function assign(next: SessionFile) {
   state.players = next.players
   state.draws = next.draws
   state.dealtClasses = next.dealtClasses
+  state.round = next.round
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -99,6 +100,10 @@ function boot() {
   watch(state, persist, { deep: true })
 }
 
+function clampRound(round: unknown): number {
+  return Math.min(ROUNDS, Math.max(1, Math.floor(Number(round)) || 1))
+}
+
 /** Fills in anything an older or hand-written save left out. */
 export function migrate(input: SessionFile): SessionFile {
   const base = buildDefaultSession()
@@ -119,6 +124,7 @@ export function migrate(input: SessionFile): SessionFile {
       name: p.name ?? 'Contender',
       className: p.className ?? null,
       ...(p.fallen ? { fallen: true } : {}),
+      ...(p.note ? { note: p.note } : {}),
     })),
     // v1 draws carried `tier`/`shiftedFrom` from the old weighted d100 and no `poolSize`;
     // rarity now comes from the catalog, and a missing pool size just reads as unknown.
@@ -130,12 +136,15 @@ export function migrate(input: SessionFile): SessionFile {
       roll: d.roll ?? 0,
       poolSize: d.poolSize ?? 0,
       at: d.at ?? new Date().toISOString(),
+      ...(d.lost ? { lost: clampRound(d.lost) } : {}),
+      ...(d.note ? { note: d.note } : {}),
     })),
     // Pre-v3 saves have no dealt pile: everything currently held counts as dealt, and classes
     // redrawn away under the old reshuffle rules are (correctly) back in the deck.
     dealtClasses:
       input.dealtClasses ??
       (input.players ?? []).map((p) => p.className).filter((c): c is string => !!c),
+    round: clampRound(input.round),
   }
 }
 
@@ -144,7 +153,9 @@ export function useSession() {
 
   const unitById = computed(() => new Map(state.catalog.map((u) => [u.id, u])))
   const playerById = computed(() => new Map(state.players.map((p) => [p.id, p])))
-  const takenUnitIds = computed(() => new Set(state.draws.map((d) => d.unitId)))
+  /** An asset is drawn at most once, so its draw is also where its fate is written down. */
+  const drawByUnit = computed(() => new Map(state.draws.map((d) => [d.unitId, d])))
+  const takenUnitIds = computed(() => new Set(drawByUnit.value.keys()))
 
   /** Banners from settings, plus any banner the catalog references but settings omits. */
   const banners = computed(() => {
@@ -183,6 +194,14 @@ export function useSession() {
     return stock[3] + stock[4] + stock[5]
   }
 
+  function isOpen(bannerId: number): boolean {
+    return state.round >= opensBefore(bannerId)
+  }
+
+  function setRound(round: number) {
+    state.round = clampRound(round)
+  }
+
   function addPlayer(): Player | null {
     if (state.players.length >= MAX_PLAYERS) return null
     const player = createPlayer(`Contender ${state.players.length + 1}`)
@@ -215,6 +234,17 @@ export function useSession() {
     if (!player) return
     if (player.fallen) delete player.fallen
     else player.fallen = true
+  }
+
+  /** Losing an asset never frees it: the draw stands, so it stays off its banner for good. */
+  function toggleLost(draw: Draw) {
+    if (draw.lost) delete draw.lost
+    else draw.lost = state.round
+  }
+
+  function setNote(target: Player | Draw, note: string) {
+    if (note.trim()) target.note = note
+    else delete target.note
   }
 
   /**
@@ -253,7 +283,7 @@ export function useSession() {
 
   function summon(playerId: string, bannerId: number, count: number) {
     const banner = banners.value.find((b) => b.id === bannerId)
-    if (!banner || !playerById.value.has(playerId)) {
+    if (!banner || !isOpen(bannerId) || !playerById.value.has(playerId)) {
       return { results: [], exhausted: true, draws: [] as Draw[] }
     }
 
@@ -305,15 +335,40 @@ export function useSession() {
     return summary
   }
 
+  /**
+   * Names of the assets that no longer match the roster this build shipped with. A save carries
+   * its own copy of the catalog, so a fix to the CSV shows up here instead of changing stats in
+   * the middle of a fight.
+   */
+  const outdatedAssets = computed(() => {
+    const current = new Map(state.catalog.filter((u) => !u.retired).map((u) => [u.id, u]))
+    const names: string[] = []
+    for (const unit of BUNDLED_CATALOG) {
+      const mine = current.get(unit.id)
+      const keys = Object.keys(unit) as (keyof Unit)[]
+      if (!mine || keys.some((key) => JSON.stringify(mine[key]) !== JSON.stringify(unit[key]))) names.push(unit.name)
+      current.delete(unit.id)
+    }
+    return [...names, ...[...current.values()].map((u) => u.name)]
+  })
+
+  function useBundledCatalog() {
+    return applyCatalog(BUNDLED_CATALOG.map((u) => ({ ...u })))
+  }
+
   function replaceSession(next: SessionFile) {
     assign(migrate(next))
   }
 
-  /** Wipes classes, draws and deaths but keeps the roster and catalog. */
+  /** Back to round 1 with nothing on the record. Contender names and the catalog stay. */
   function resetSession() {
     clearClasses()
-    for (const player of state.players) delete player.fallen
+    for (const player of state.players) {
+      delete player.fallen
+      delete player.note
+    }
     state.draws = []
+    state.round = 1
   }
 
   return {
@@ -323,6 +378,7 @@ export function useSession() {
     lastSavedAt,
     unitById,
     playerById,
+    drawByUnit,
     takenUnitIds,
     claimedBy,
     banners,
@@ -330,16 +386,22 @@ export function useSession() {
     drawsByPlayer,
     stockFor,
     remainingOn,
+    isOpen,
+    setRound,
     addPlayer,
     canRemovePlayer,
     removePlayer,
     renamePlayer,
     toggleFallen,
+    toggleLost,
+    setNote,
     drawClass,
     drawAllUnassignedClasses,
     clearClasses,
     summon,
     applyCatalog,
+    outdatedAssets,
+    useBundledCatalog,
     replaceSession,
     resetSession,
   }

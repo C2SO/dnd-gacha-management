@@ -151,10 +151,13 @@ const name = computed(() => splitName(props.unit.name))
   margin-top: 0.35rem;
   font-size: 0.9rem;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--cyan);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .roll {

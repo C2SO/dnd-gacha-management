@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { Banner, Player, Unit } from '../types'
 import { useSession } from '../composables/useSession'
 import { useAnnouncer } from '../composables/useAnnouncer'
+import { opensBefore } from '../data/defaults'
 import { MAX_PULLS, type DrawResult } from '../utils/drawEngine'
 import { sfx } from '../audio/sfx'
 import { isHaruUrara, isUma, synergiesIn } from '../eggs/lore'
@@ -44,7 +45,20 @@ watch(
 const player = computed(() => state.players.find((p) => p.id === playerId.value))
 const banner = computed(() => session.banners.value.find((b) => b.id === bannerId.value))
 const remaining = computed(() => session.remainingOn(bannerId.value))
-const canSummon = computed(() => !!player.value && !!banner.value && remaining.value > 0)
+const open = computed(() => session.isOpen(bannerId.value))
+const canSummon = computed(() => !!player.value && !!banner.value && open.value && remaining.value > 0)
+
+const button = computed(() => {
+  if (!open.value) return { title: 'LOCKED', detail: `opens before round ${opensBefore(bannerId.value)}` }
+  if (!canSummon.value) return { title: 'SOLD OUT', detail: 'pick another banner' }
+  return { title: `SUMMON ×${pullCount.value}`, detail: `for ${player.value?.name || 'Unnamed'}` }
+})
+
+function standing(id: number): string {
+  if (!session.isOpen(id)) return `From round ${opensBefore(id)}`
+  const left = session.remainingOn(id)
+  return left ? `${left} left` : 'Sold out'
+}
 
 /** The best assets still on a banner, falling back to whoever was on it once it sells out. */
 function castOf(id: number): Unit[] {
@@ -155,7 +169,7 @@ async function again() {
           :key="b.id"
           type="button"
           class="banner"
-          :class="{ on: b.id === bannerId }"
+          :class="{ on: b.id === bannerId, locked: !session.isOpen(b.id) }"
           :aria-pressed="b.id === bannerId"
           @click="pick(() => (bannerId = b.id))"
         >
@@ -163,7 +177,7 @@ async function again() {
             <Portrait :unit="faces.get(b.id)!" :look="b.id === bannerId ? 'color' : 'blueprint'" :zoom="0.44" :level="46" />
           </span>
           <b>{{ b.name }}</b>
-          <span>{{ session.remainingOn(b.id) ? `${session.remainingOn(b.id)} left` : 'Sold out' }}</span>
+          <span>{{ standing(b.id) }}</span>
         </button>
       </div>
 
@@ -206,8 +220,8 @@ async function again() {
       </div>
 
       <button class="go" type="button" :disabled="!canSummon" @click="summon">
-        <b>{{ canSummon ? `SUMMON ×${pullCount}` : 'SOLD OUT' }}</b>
-        <span>{{ canSummon ? `for ${player?.name || 'Unnamed'}` : 'pick another banner' }}</span>
+        <b>{{ button.title }}</b>
+        <span>{{ button.detail }}</span>
       </button>
     </div>
 
@@ -308,6 +322,14 @@ h1 {
   background: var(--plate-lit);
   border-color: var(--cyan);
   box-shadow: 0 0 28px -8px var(--cyan);
+}
+
+.banner.locked {
+  border-style: dashed;
+}
+
+.banner.locked .face {
+  opacity: 0.35;
 }
 
 .banner b {

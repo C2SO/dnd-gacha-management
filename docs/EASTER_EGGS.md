@@ -1,6 +1,6 @@
 # Easter eggs
 
-**Spoilers.** If you are playing in the one-shot, close this file and go poke at things instead.
+**Spoilers.** If you are playing in the campaign, close this file and go poke at things instead.
 
 Twenty things are hidden in the show. None of them can change a draw or write to the save file.
 
@@ -21,7 +21,7 @@ Twenty things are hidden in the show. None of them can change a draw or write to
 | --- | --- |
 | **Pity counter and gem shop** | Summon screen, under the pool meter. Keep clicking the first. Everything in the second is for sale and nothing can be bought. |
 | **Memorial wall** | Click the "0 survivors last season" counter. This season's contenders are already on it. |
-| **Interrupting the announcer** | Click their speech bubble while they are talking. Then do it again. |
+| **Interrupting the announcer** | Click his speech bubble while he is talking. Then do it again. |
 
 ## Things that happen to you
 

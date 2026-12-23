@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import { useImport } from '../composables/useImport'
 import { useSession } from '../composables/useSession'
 import { downloadSession } from '../composables/useSessionFile'
+import { opensBefore, ROUNDS } from '../data/defaults'
+import { sfx } from '../audio/sfx'
 import PoolMeter from './PoolMeter.vue'
 
 const session = useSession()
@@ -19,6 +21,38 @@ const stats = computed(() => [
   { label: 'assets', value: state.catalog.length },
   { label: 'retired', value: state.catalog.filter((u) => u.retired).length },
 ])
+
+const openings = computed(() =>
+  session.banners.value
+    .filter((b) => opensBefore(b.id) > 1)
+    .map((b) => `${b.name} opens before round ${opensBefore(b.id)}.`)
+    .join(' '),
+)
+
+const outdated = computed(() => {
+  const names = session.outdatedAssets.value
+  if (!names.length) return ''
+  const shown = names.slice(0, 3).join(', ')
+  const rest = names.length > 3 ? ` and ${names.length - 3} more` : ''
+  return `${names.length} ${names.length === 1 ? 'asset differs' : 'assets differ'} from the built-in roster: ${shown}${rest}.`
+})
+
+function setRound(round: number) {
+  sfx.select()
+  session.setRound(round)
+}
+
+function updateRoster() {
+  const summary = session.useBundledCatalog()
+  report.value = {
+    tone: 'ok',
+    title: 'Roster updated',
+    lines: [
+      `${summary.updated} updated, ${summary.added} added, ${summary.removed} removed, ${summary.retained} kept as retired because they were already drawn.`,
+      'Draws, notes and losses are untouched.',
+    ],
+  }
+}
 
 function onPicked(event: Event) {
   const input = event.target as HTMLInputElement
@@ -39,7 +73,7 @@ function doReset() {
   report.value = {
     tone: 'ok',
     title: 'Session reset',
-    lines: ['Classes, draws and deaths cleared. Contenders and assets kept.'],
+    lines: ['Back to round 1. Classes, draws, deaths, losses and notes cleared. Contenders and assets kept.'],
   }
 }
 </script>
@@ -70,6 +104,26 @@ function doReset() {
       <button class="btn btn-sm" type="button" @click="report = null">Dismiss</button>
     </div>
 
+    <div class="panel round">
+      <div>
+        <h2 id="round">Next round</h2>
+        <p>Move this on after each fight. It opens banners and raises the stakes on air. {{ openings }}</p>
+      </div>
+      <div class="rounds" role="group" aria-labelledby="round">
+        <button
+          v-for="n in ROUNDS"
+          :key="n"
+          type="button"
+          class="num"
+          :aria-pressed="state.round === n"
+          :aria-label="`Round ${n}`"
+          @click="setRound(n)"
+        >
+          {{ n }}
+        </button>
+      </div>
+    </div>
+
     <div class="cols">
       <div class="panel block">
         <h2>Save file</h2>
@@ -87,7 +141,9 @@ function doReset() {
           Built from <code>data/characters.csv</code>. Load an updated copy to refresh stats
           mid-session. Nobody loses what they already drew.
         </p>
+        <p v-if="outdated" class="outdated">{{ outdated }}</p>
         <div class="stack">
+          <button v-if="outdated" class="btn" type="button" @click="updateRoster">Update to built-in roster</button>
           <button class="btn" type="button" @click="csvInput?.click()">Import characters CSV</button>
         </div>
         <input ref="csvInput" class="sr-only" type="file" tabindex="-1" aria-label="Characters file" accept="text/csv,.csv" @change="onPicked" />
@@ -95,7 +151,7 @@ function doReset() {
 
       <div class="panel block">
         <h2>Reset</h2>
-        <p>Clears classes, deaths and the whole ledger. Contender names and assets stay.</p>
+        <p>Back to round 1: clears classes, deaths, notes and the whole ledger. Contender names and assets stay.</p>
         <div class="stack">
           <button v-if="!confirmingReset" class="btn btn-danger" type="button" @click="confirmingReset = true">Reset session</button>
           <template v-else>
@@ -140,6 +196,56 @@ function doReset() {
   color: var(--text-dim);
 }
 
+.round {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-6);
+  padding: var(--sp-5);
+  margin-bottom: var(--sp-4);
+}
+
+.round > div:first-child {
+  flex: 1 1 20rem;
+}
+
+.round h2 {
+  margin-bottom: 0.4rem;
+  font-size: 1.6rem;
+}
+
+.round p {
+  max-width: 46rem;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+
+.rounds {
+  display: grid;
+  flex: 0 1 22rem;
+  grid-template-columns: repeat(5, 1fr);
+  border: 1px solid var(--cyan);
+}
+
+.rounds button {
+  min-height: 3.5rem;
+  font-size: 1.6rem;
+  font-weight: 800;
+  text-align: center;
+  color: var(--cyan);
+}
+
+.rounds button:hover {
+  background: var(--plate-lit);
+}
+
+.rounds [aria-pressed='true'],
+.rounds [aria-pressed='true']:hover {
+  color: var(--void);
+  background: var(--cyan);
+}
+
 .cols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
@@ -161,6 +267,10 @@ function doReset() {
 .hint {
   color: var(--text-dim);
   text-wrap: pretty;
+}
+
+.block > .outdated {
+  color: var(--warn);
 }
 
 code {
