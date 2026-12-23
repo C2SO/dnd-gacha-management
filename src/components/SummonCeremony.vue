@@ -358,7 +358,7 @@ onMounted(async () => {
   document.body.classList.add('showtime')
   const art = Promise.all(props.results.map((r) => preloadPortrait(r.unit, 'sm')))
   // The splash needs a bigger picture. Nothing waits for it, because the wait would give it away.
-  for (const r of props.results) if (r.unit.rarity === 5) void preloadPortrait(r.unit, 'lg')
+  for (const r of props.results) if (r.unit.rarity === 5) void preloadPortrait(r.unit, 'figure')
   await buildUp()
   if (!alive || skipped) return
   // Hold the beam a moment longer if the art is still on its way, but never for long.

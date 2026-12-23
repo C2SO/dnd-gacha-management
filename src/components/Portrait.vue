@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import type { Unit } from '../types'
 import { monogramFor } from '../utils/unitPresentation'
-import { focusFor, isPainting, portraitUrl, type PortraitSize } from '../utils/portrait'
+import { focusFor, isPainting, portraitUrl, widestCrop, type PortraitSize } from '../utils/portrait'
 
 /**
  * One asset's art, cropped so the face lands in the same place whatever the source looks like.
@@ -17,12 +17,14 @@ const props = withDefaults(
     zoom?: number
     /** Where the face sits vertically, in percent of the frame. */
     level?: number
+    /** How far below `level` the face may drop, in percent, to close a gap under the art. */
+    slack?: number
     alt?: string
     eager?: boolean
     /** Missing art shows a question mark instead of an initial. */
     anonymous?: boolean
   }>(),
-  { size: 'sm', look: 'color', zoom: 0.4, level: 34, alt: '', eager: false, anonymous: false },
+  { size: 'sm', look: 'color', zoom: 0.4, level: 34, slack: 14, alt: '', eager: false, anonymous: false },
 )
 
 type Source = 'thumb' | 'original' | 'none'
@@ -51,7 +53,7 @@ function onError() {
 const placement = computed(() => {
   const focus = focusFor(props.unit)
   if (!focus) return { class: 'plain', style: {} }
-  const [x, y, head] = focus
+  const [x, y, head, cut] = focus
   let width = (props.zoom / (head / 100)) * 100
   if (isPainting(props.unit)) {
     // Paintings have hard edges, so no edge may ever show. Aim for the face, but stop sliding
@@ -65,11 +67,18 @@ const placement = computed(() => {
       },
     }
   }
-  // A tiny face in a huge scene would need more pixels than the thumbnail has.
-  width = Math.min(width, props.size === 'lg' ? 420 : 300)
+  // Bodies usually hang below the face. When one does not, aiming for the face alone leaves the art
+  // dangling from the top of the frame, so let it slide down: until it meets the bottom if it is
+  // taller than the frame, or halfway if it is shorter.
+  const across = cut === 'right' ? '100cqw - 100%' : `50cqw - ${x}%`
+  const down = `${props.level}cqh - ${y}%`
+  const spare = '100cqh - 100%'
   return {
     class: 'aimed',
-    style: { width: `${width}%`, top: `${props.level}%`, transform: `translate(${-x}%, ${-y}%)` },
+    style: {
+      width: `min(${width}%, ${widestCrop(props.unit.imageUrl, props.size)})`,
+      transform: `translate(calc(${across}), max(${down}, min(${spare}, (${spare}) / 2, ${down} + ${props.slack}cqh)))`,
+    },
   }
 })
 
@@ -102,7 +111,7 @@ const layers = computed(() => (props.look === 'scan' ? ['blueprint', 'color'] : 
 <style scoped>
 .portrait {
   position: relative;
-  /* Lets a painting measure itself against the frame it hangs in. */
+  /* Lets the art measure itself against the frame it hangs in. */
   container-type: size;
   display: block;
   overflow: hidden;
@@ -139,9 +148,9 @@ img {
 
 .aimed {
   position: absolute;
-  left: 50%;
+  top: 0;
+  left: 0;
   height: auto;
-  transform-origin: 0 0;
 }
 
 .covering {
