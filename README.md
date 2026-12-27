@@ -33,8 +33,8 @@ The words used here and in the app are defined in [GLOSSARY.md](GLOSSARY.md).
   Open a card to jot down its gear, mark it lost, hand it to someone else or return it to its banner. A lost asset stays on its team, grayed out, and
   never goes back to its banner.
 - **Session**: set the next round, show or hide the names and rarities of undrawn assets, give
-  any asset to anyone without a roll, export and import the save file, re-import `characters.csv`,
-  rename banners, reset.
+  any asset to anyone without a roll, download all the art before a game, export and import the save
+  file, re-import `characters.csv`, rename banners, reset.
 
 It works on phones and desktops. Players can follow along by opening your exported file on their
 own device: use *Import session JSON*, or drop the file anywhere on the page. It opens on the teams,
@@ -267,6 +267,7 @@ src/data/announcer.ts          everything the announcer says
 src/utils/drawEngine.ts        pure draw logic (one die, one face per asset, no duplicates)
 src/composables/useSession.ts  reactive session state + localStorage autosave
 src/composables/useImport.ts   opening saves and CSVs, picked or dropped
+src/composables/useArtDownload.ts  fetching every asset's art ahead of the show
 src/arena/                     the WebGL backdrop: grid, dome, crowd, trails, particles
 src/audio/sfx.ts               every sound, synthesized
 src/components/                one view per section, plus the summon ceremony and shared cards

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useArtDownload } from '../composables/useArtDownload'
 import { useImport } from '../composables/useImport'
 import { useSession } from '../composables/useSession'
 import { downloadSession } from '../composables/useSessionFile'
@@ -11,6 +12,7 @@ import PoolMeter from './PoolMeter.vue'
 const session = useSession()
 const { state } = session
 const { report, openFile } = useImport()
+const art = useArtDownload()
 
 const jsonInput = ref<HTMLInputElement | null>(null)
 const csvInput = ref<HTMLInputElement | null>(null)
@@ -40,6 +42,21 @@ const outdated = computed(() => {
   const list = [...shown, ...(rest ? [`${rest} ${names.length > 3 ? 'more' : 'not drawn yet'}`] : [])].join(', ')
   return `${units.length} ${units.length === 1 ? 'asset differs' : 'assets differ'} from the built-in roster: ${list}.`
 })
+
+const artStatus = computed(() => {
+  if (art.phase.value === 'running') return 'Downloading. You can use the other screens while it runs.'
+  if (art.phase.value === 'idle') {
+    return 'Art normally loads as it appears. Download it all before you play and nothing turns up late. The built-in roster is about 65 MB, so use Wi-Fi.'
+  }
+  if (art.failed.value) return `${art.failed.value} of ${art.total.value} assets did not download. Check the connection and try again.`
+  return `Downloaded for all ${art.total.value} assets. It stays in this browser until its cache is cleared.`
+})
+
+function downloadAllArt() {
+  if (art.running.value) return
+  sfx.select()
+  void art.start(state.catalog)
+}
 
 function setRound(round: number) {
   sfx.select()
@@ -144,6 +161,16 @@ function doReset() {
       </div>
       <button class="btn" type="button" aria-describedby="roster" @click="toggleRoster">
         {{ state.rosterKnown ? 'Hide names and rarities' : 'Show names and rarities' }}
+      </button>
+    </div>
+
+    <div class="panel round">
+      <div>
+        <h2 id="art">Art</h2>
+        <p role="status">{{ artStatus }}</p>
+      </div>
+      <button class="btn num" type="button" aria-describedby="art" :aria-disabled="art.running.value" @click="downloadAllArt">
+        {{ art.running.value ? `${art.finished.value} of ${art.total.value}` : art.phase.value === 'done' ? 'Download again' : 'Download all art' }}
       </button>
     </div>
 
