@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#02050e" />
+    <!--
+      Fandom answers any request that says which site it came from with a stock placeholder picture.
+      Per-image `referrerpolicy` is not enough: Safari starts loading the moment `src` is set, and
+      Vue sets that first.
+    -->
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
       content="Live from the Thunderdome: draft a class, summon sponsored assets at perfectly even odds, and try to outlast season 41."

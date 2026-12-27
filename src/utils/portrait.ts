@@ -55,19 +55,32 @@ export function isPainting(unit: Unit): boolean {
 
 const warmed = new Set<string>()
 
-/** Fetches art ahead of a reveal. Resolves on failure too: a dead link must not stall the show. */
-export function preloadPortrait(unit: Unit, size: PortraitSize): Promise<void> {
-  if (!unit.imageUrl) return Promise.resolve()
-  const url = portraitUrl(unit.imageUrl, size)
-  if (warmed.has(url)) return Promise.resolve()
+/** Says whether the picture arrived. Never rejects: a dead link must not stall the show. */
+function fetchArt(url: string): Promise<boolean> {
+  if (warmed.has(url)) return Promise.resolve(true)
   return new Promise((resolve) => {
     const image = new Image()
     image.referrerPolicy = 'no-referrer'
     image.onload = () => {
       warmed.add(url)
-      resolve()
+      resolve(true)
     }
-    image.onerror = () => resolve()
+    image.onerror = () => resolve(false)
     image.src = url
   })
+}
+
+/** Fetches art ahead of a reveal. */
+export async function preloadPortrait(unit: Unit, size: PortraitSize): Promise<void> {
+  if (unit.imageUrl) await fetchArt(portraitUrl(unit.imageUrl, size))
+}
+
+/** Fetches an asset's art at every size the show uses, and says whether it can be shown. */
+export async function downloadArt(unit: Unit): Promise<boolean> {
+  if (!unit.imageUrl) return true
+  const sizes = Object.keys(WIDTHS) as PortraitSize[]
+  const urls = new Set(sizes.map((size) => portraitUrl(unit.imageUrl, size)))
+  const arrived = await Promise.all([...urls].map(fetchArt))
+  // A missing thumbnail falls back to the original on screen, so it does here too.
+  return arrived.every(Boolean) || fetchArt(unit.imageUrl)
 }
